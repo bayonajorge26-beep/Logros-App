@@ -27,7 +27,7 @@ Solo se hace una vez. No hace falta tarjeta; si Google ofrece la prueba gratuita
    - [YouTube Reporting API](https://console.cloud.google.com/apis/library/youtubereporting.googleapis.com)
    - [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)
 3. Abre [Google Auth Platform](https://console.cloud.google.com/auth/overview), pulsa **Comenzar**, pon `Jarvis` como nombre, tu correo y público **Externo**.
-4. En **Público**, pulsa **Publicar aplicación**. Si la dejas «En pruebas», el permiso caduca cada 7 días.
+4. En **Público**, añade como usuario de prueba cada cuenta de Google que vayas a conectar. En este modo el permiso caduca cada 7 días y hay que volver a conectar. **Publicar aplicación** lo evita, pero Google pide antes una página principal y una política de privacidad públicas.
 5. En **Clientes**, crea un cliente de tipo **App de escritorio** y descarga el **JSON**.
 6. En Jarvis, elige ese archivo y pulsa **Añadir canal de YouTube**. Google avisará de que no ha verificado la aplicación (es la tuya): **Configuración avanzada → Ir a Jarvis**. Marca todas las casillas.
 7. Repite **Añadir canal** por cada canal, eligiendo su cuenta, y pulsa **Conectar Google Calendar**.
@@ -58,6 +58,12 @@ claude
 ```
 
 Inicia sesión con tu cuenta de Claude, no con una clave de API. Cada pregunta gasta de los límites normales de tu plan. Jarvis retira las claves de API del entorno para no facturar por esa vía. Si tienes activado el uso extra de pago, desactívalo en los ajustes de Claude si no lo quieres.
+
+## Las analíticas de cada canal
+
+Con periodos de 7, 28, 90 y 365 días o desde el inicio, comparados con el anterior: **Resumen**, **Contenido**, **Alcance** (impresiones, CTR, fuentes, búsquedas), **Interacción**, **Audiencia** (edad, género, países, dispositivos) e **Ingresos**. Al pulsar un vídeo sale su curva de retención y de dónde vienen sus vistas.
+
+Lo que las APIs de Google no dan y solo está en YouTube Studio: el tiempo real minuto a minuto, los espectadores únicos y las horas a las que tu público está en YouTube. «Últimas 48 horas» se calcula anotando las vistas cada media hora mientras Jarvis está abierto. Los comentarios necesitarían un permiso que también permite escribir, así que no se piden.
 
 ## Qué puede y qué no
 

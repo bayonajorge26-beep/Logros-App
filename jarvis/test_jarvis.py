@@ -29,7 +29,7 @@ def video(i, dias, titulo, estado="public", **st):
 
 
 VIDEOS = [video("a", 50, "Uno"), video("b", 45, "Dos"), video("c", 40, "Tres"), video("n", 6, "Nuevo"),
-          video("prog", 0, "Las PIRÁMIDES…", "private", publishAt=HOY.isoformat() + "T23:00:00Z")]
+          video("prog", 0, "Las PIRÁMIDES…", "private", publishAt=hace(-1) + "T23:00:00Z")]
 CSV = "date,channel_id,video_id,video_thumbnail_impressions,video_thumbnail_impressions_ctr\nx,C,n,%s,%s\nx,C,n,100,0.10\n"
 
 
@@ -77,6 +77,17 @@ class Google:
             ini = dt.date.fromisoformat(q["startDate"])
             claves = [(ini + dt.timedelta(i)).isoformat() for i in range((HOY - ini).days - 1)]
             por = 20 if q.get("filters") == "video==n" else 100
+        elif d == "insightTrafficSourceDetail" and "EXT_URL" in q["filters"]:
+            raise j.Fallo("no soportado", 400)
+        elif d == "ageGroup,gender":
+            return {"columnHeaders": [{"name": n} for n in ("ageGroup", "gender", "viewerPercentage")],
+                    "rows": [["age25-34", "male", 60], ["age25-34", "female", 30], ["age65-", "male", 10]]}
+        elif d == "insightTrafficSourceType":
+            claves, por = ["YT_SEARCH", "RARA"], 50
+        elif d == "creatorContentType":
+            claves, por = ["VIDEO_ON_DEMAND", "shorts"], 600
+        elif not d:
+            return {"columnHeaders": [{"name": n} for n in m], "rows": [[7] * len(m)]}
         else:
             claves, por = [v["id"] for v in VIDEOS[:4]], 50
         return {"columnHeaders": [{"name": n} for n in [d] + m], "rows": [[k] + [por] * len(m) for k in claves]}
@@ -90,6 +101,7 @@ class Pruebas(unittest.TestCase):
         j.guardar("cuentas.json", {"C": {"tipo": "canal", "nombre": "Canal", "refresh_token": "r"},
                                    "calendario": {"tipo": "calendario", "nombre": "Cal", "refresh_token": "r"}})
         j.accesos.clear()
+        j.analizados.clear()
         self.g = Google()
         p = mock.patch.object(j, "pedir", self.g)
         p.start()
@@ -121,6 +133,35 @@ class Pruebas(unittest.TestCase):
         self.assertIsNone(n["cpm"])
         self.assertEqual(v["prog"]["estado"], "programado")
         self.assertEqual(v["prog"]["prevision"][0]["medio"], 700)
+
+    def test_analisis_como_studio(self):
+        self.videos()
+        c = j.estado()["canales"][0]
+        a = j.analisis(c, 7)
+        self.assertEqual((len(a["dias"]), len(a["antes"]), a["dias"][-1]["day"]), (7, 7, c["datos_hasta"]))
+        self.assertEqual([x["n"] for x in a["fuentes"]], ["Búsqueda de YouTube", "RARA"])
+        self.assertEqual(a["edades"], [{"n": "25-34", "v": 90}, {"n": "65+", "v": 10}])
+        self.assertEqual((list(a["fallos"]), a["externos"], a["sugeridos"][0]["n"]), (["externos"], [], "Uno"))
+        self.assertEqual(c["socio"], {"horas": 10, "shorts": 600})
+        self.assertNotIn("ingresos", a)
+        self.assertIn("retencion", j.analisis(c, 0, "n"))
+        for malo in ((c, 5), (c, 7, "a;country==ES"), (c, 0, "prog")):
+            with self.assertRaises(j.Fallo):
+                j.analisis(*malo)
+        self.g.monetizado = True
+        self.videos()
+        self.assertEqual(j.analisis(j.estado()["canales"][0], 28)["ingresos"]["cpm"], 7)
+        with mock.patch.object(j, "ruta_claude", return_value=None):
+            self.assertIn("Búsqueda de YouTube (50", j.conversar("¿de dónde vienen las vistas?")["respuesta"])
+
+    def test_ultimas_horas(self):
+        self.videos()
+        self.assertIsNone(j.estado()["canales"][0]["reciente"])
+        t = j.time.time()
+        j.guardar("muestras-C.json", [[t - 60 * 3600, {"a": 0}], [t - 36000, {"a": 900, "b": 1000}]])
+        j.tomar_muestra()  # todos a 1000; «n» no estaba y es anterior: no se cuenta
+        r = j.estado()["canales"][0]["reciente"]
+        self.assertEqual((r["horas"], r["vistas"], r["videos"]), (10, 100, [{"id": "a", "vistas": 100}]))
 
     def test_ingresos(self):
         self.g.monetizado = True
