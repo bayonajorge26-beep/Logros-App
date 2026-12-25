@@ -356,7 +356,7 @@ def consejos(v, videos):
     salida = []
     ctr, ret = media("ctr"), media("retencion")
     if ctr and v.get("ctr") is not None and v.get("impresiones", 0) >= 500 and v["ctr"] < ctr * .85:
-        salida.append("CTR %.1f %% frente a tu %.1f %% habitual: cambiaría miniatura y título." % (v["ctr"], ctr))
+        salida.append("CTR %s %% frente a tu %s %% habitual: cambiaría miniatura y título." % (coma(v["ctr"]), coma(ctr)))
     if ret and v.get("retencion") is not None and v["vistas"] >= 50 and v["retencion"] < ret * .85:
         salida.append("Retención %.0f %% frente a tu %.0f %% habitual: revisaría el arranque y el ritmo en los próximos." % (v["retencion"], ret))
     if not salida and v["comparativa"] and v["comparativa"]["veredicto"] == "por debajo":
@@ -475,10 +475,21 @@ def bucle():
         time.sleep(60)
 
 
+def nombre_persona():
+    """Nombre de pila según el usuario del Mac; vacío si no se sabe."""
+    if not hasattr(nombre_persona, "valor"):
+        try:
+            r = subprocess.run(["id", "-F"], capture_output=True, text=True, timeout=3)
+            nombre_persona.valor = r.stdout.split()[0] if r.returncode == 0 and r.stdout.strip() else ""
+        except (OSError, subprocess.SubprocessError):
+            nombre_persona.valor = ""
+    return nombre_persona.valor
+
+
 def estado():
     d = leer("datos.json", {"canales": {}, "calendario": None})
     return {"canales": list(d.get("canales", {}).values()), "calendario": d.get("calendario"),
-            "errores": d.get("errores", {}), "actualizado": d.get("actualizado"),
+            "persona": nombre_persona(), "errores": d.get("errores", {}), "actualizado": d.get("actualizado"),
             "actualizando": cerrojo_refresco.locked(), "tareas": leer("tareas.json", []),
             "proyectos": leer("proyectos.json", []),
             "cuentas": [{"id": k, "tipo": v["tipo"], "nombre": v["nombre"]} for k, v in leer("cuentas.json", {}).items()],

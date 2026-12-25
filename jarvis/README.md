@@ -4,6 +4,8 @@ Panel local para Mac con todos tus proyectos, tu calendario y tus tareas. Cada c
 
 No usa servicios de pago: los datos salen de las APIs oficiales de Google (gratuitas, con un límite diario muy por encima de este uso) y el análisis, de un modelo abierto en tu Mac o de tu plan de Claude, lo que elijas.
 
+La pantalla se inspira en el aspecto de [FounderOS](https://github.com/Bennettxai/FounderOS); el código es propio y no necesita instalarlo.
+
 ## 1. Instalar
 
 Abre **Terminal** y pega:
