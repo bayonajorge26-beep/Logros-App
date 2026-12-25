@@ -37,8 +37,8 @@ section{grid-column:span 12;border:1px solid var(--line);border-top-color:#fffff
 section.luz{background:radial-gradient(260px 160px at 60% 62%,#7d9ccf52,transparent),linear-gradient(160deg,#ffffff12,#ffffff05);border-color:#a9c8ff61;display:flex;flex-direction:column}
 @media(min-width:700px){.c3,.c4,.c5,.c6{grid-column:span 6}}
 @media(min-width:1100px){.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c8{grid-column:span 8}}
-.dots{display:block;height:var(--al,52px);max-width:100%;fill:var(--ink)}.luz .dots{--al:74px;margin:18px auto 14px}.luz p{text-align:center}
-.kpi{display:flex;flex-wrap:wrap;gap:20px 40px;margin-bottom:18px}.kpi .dots{--al:36px;margin-bottom:8px}.kpi b{display:block;font-size:26px;font-weight:300;line-height:1.35}
+.num{display:block;font-weight:300;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}.luz .num{font-size:68px;text-align:center;margin:14px 0 12px}.luz p{text-align:center}
+.kpi{display:flex;flex-wrap:wrap;gap:20px 40px;margin-bottom:18px}.kpi .num{font-size:36px;margin-bottom:8px}
 .bars{display:flex;align-items:flex-end;gap:3px;height:var(--b,150px);margin-top:auto}
 .bars i{flex:1;height:100%;display:flex;align-items:flex-end}.bars i::after{content:"";width:100%;min-height:2px;height:var(--h);background:#dfe7f5;border-radius:3px 3px 0 0}.bars i:hover::after,.bars i:focus::after{background:var(--ice)}.bars i:focus{outline:0}
 .eje{display:flex;justify-content:space-between;margin-top:6px;gap:8px}
@@ -78,15 +78,8 @@ const dia=s=>new Date(s.length==10?s+'T12:00':s),corta=s=>dia(s).toLocaleDateStr
 const falta=s=>{const a=new Date(),b=dia(s);a.setHours(12,0,0,0);b.setHours(12,0,0,0);return Math.round((b-a)/864e5)};
 let E={canales:[],proyectos:[],tareas:[],cuentas:[],errores:{},modelos:[]},vista='inicio',abierta=null,todos=false,cargado=false;
 
-/* números de puntos: cada carácter son 7 filas de 5 bits */
-const F={0:'EHHHHHE',1:'46444 4E',2:'EH1248V',3:'V24 21HE',4:'26AIV22',5:'VGU11HE',6:'68GUHHE',7:'V124888',8:'EHHEHHE',9:'EHHF12C','.':'000 00CC',',':'0000 C48','%':'OP248J3','€':'78UGU87','+':'044V440','-':'000V000',K:'HIKOKIH',M:'HRLLHHH'};
-for(const k in F)F[k]=F[k].replace(/ /g,'');
-function puntos(t){
-  const s=String(t).replace(/\s/g,'');if(!s||[...s].some(c=>!F[c]))return `<b>${esc(t)}</b>`;
-  let x=0,o='';for(const c of s){const an=c=='.'||c==','?3:5;[...F[c]].forEach((f,y)=>{const v=parseInt(f,32);for(let i=0;i<5;i++)if(v>>(4-i)&1){const px=an==3?i-1:i;o+=`<circle cx="${x+px+.5}" cy="${y+.5}" r=".36"/>`}});x+=an+1}
-  return `<svg class="dots" viewBox="0 0 ${x-1} 7" role="img" aria-label="${esc(t)}">${o}</svg>`;
-}
-const cifra=(v,n)=>`<div>${puntos(v)}<span class="chip">${esc(n)}</span></div>`;
+const grande=t=>`<b class="num">${esc(t)}</b>`;
+const cifra=(v,n)=>`<div>${grande(v)}<span class="chip">${esc(n)}</span></div>`;
 
 async function post(ruta,d={}){const r=await fetch('/api/'+ruta,{method:'POST',headers:{'X-Jarvis':'__FICHA__','Content-Type':'application/json'},body:JSON.stringify(d)});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
 const falla=e=>{$('dice').textContent=e.message==='Failed to fetch'?'Jarvis está apagado: ábrelo otra vez desde Aplicaciones.':e.message};
@@ -108,8 +101,8 @@ function inicio(){
   const ojo=[...Object.entries(E.errores).map(([k,v])=>`<li><i class="p mal"></i><span><b>${esc(k)}</b><br><span class="sub">${esc(v)}</span></span></li>`),
     ...cs.flatMap(c=>c.videos.filter(v=>v.estado==='público'&&v.consejos.length)).sort((a,b)=>a.fecha<b.fecha?1:-1).slice(0,4).map(v=>`<li><i class="p ojo"></i><button class="fila" data-v="${esc(v.id)}"><b>${esc(v.titulo)}</b><br><span class="sub">${esc(v.consejos[0])}</span></button></li>`)];
   $('v-inicio').innerHTML=`<section class="c4"><h2>Proyectos</h2><ul>${cs.map(c=>`<li><i class="p ${E.errores[c.nombre]?'mal':'ok'}"></i><button class="fila" data-ir="${esc(c.id)}"><b>${esc(c.nombre)}</b><br><span class="sub">${num(suma(c.dias.slice(-28),'views'))} vistas en 28 días · ${num(c.suscriptores)} suscriptores</span></button></li>`).join('')}${E.proyectos.map(p=>{const n=pend.filter(t=>t.proyecto===p.id).length,z=Object.entries(p.cifras)[0];return `<li><i class="p ice"></i><button class="fila" data-ir="${esc(p.id)}"><b>${esc(p.nombre)}</b><br><span class="sub">${z?esc(z[0]+': '+z[1].at(-1).valor)+' · ':''}${n===1?'1 tarea pendiente':n+' tareas pendientes'}</span></button></li>`}).join('')||(cs.length?'':'<li class="sub">Aún no hay proyectos.</li>')}</ul></section>
-  <section class="c4 luz"><p>Vistas</p>${puntos(cs.length?num(suma(d.slice(-28),'views')):'-')}<p class="sub">${cs.length?esc(cambio(d)):'Conecta un canal para verlas'}</p>${d.length?barras(d.slice(-28),52):''}</section>
-  <section class="c4 luz"><p>Próximo estreno</p>${s?(n=>n>0?puntos(n):`<h1 style="text-align:center;margin:20px 0">Hoy</h1>`)(falta(s.fecha)):puntos('-')}<p class="sub">${s?`${falta(s.fecha)===1?'día · ':falta(s.fecha)>0?'días · ':''}${esc(corta(s.fecha))}, ${esc(hora(s.fecha))}`:'No hay vídeos programados'}</p>${s?`<p><b>${esc(s.titulo)}</b><br><span class="sub">${esc(s.canal)}</span></p>`:''}</section>
+  <section class="c4 luz"><p>Vistas</p>${grande(cs.length?num(suma(d.slice(-28),'views')):'-')}<p class="sub">${cs.length?esc(cambio(d)):'Conecta un canal para verlas'}</p>${d.length?barras(d.slice(-28),52):''}</section>
+  <section class="c4 luz"><p>Próximo estreno</p>${s?(n=>n>0?grande(n):`<h1 style="text-align:center;margin:20px 0">Hoy</h1>`)(falta(s.fecha)):grande('-')}<p class="sub">${s?`${falta(s.fecha)===1?'día · ':falta(s.fecha)>0?'días · ':''}${esc(corta(s.fecha))}, ${esc(hora(s.fecha))}`:'No hay vídeos programados'}</p>${s?`<p><b>${esc(s.titulo)}</b><br><span class="sub">${esc(s.canal)}</span></p>`:''}</section>
   ${cs.length?`<section><div class="kpi" style="margin:0;justify-content:space-between">${cifra(num(suma(cs,'suscriptores')),'suscriptores')}${cifra((n=>(n>0?'+':'')+num(n))(suma(u,'subscribersGained')-suma(u,'subscribersLost')),'suscriptores · 28 días')}${cifra(num(suma(u,'estimatedMinutesWatched')/60),'horas vistas · 28 días')}${cifra(num(pr.length),'vídeos programados')}${cifra(num(pend.length),'tareas pendientes')}</div></section>`:''}
   <section class="c4"><h2>Próximos vídeos</h2><ul>${pr.slice(0,5).map(v=>filaProx(v,cs.length>1)).join('')||'<li class="sub">No hay vídeos programados.</li>'}</ul></section>
   <section class="c4"><h2>Necesita tu atención</h2><ul>${ojo.join('')||'<li class="sub">Nada por ahora.</li>'}</ul></section>
@@ -140,7 +133,7 @@ function pintar(){
     $('cal').innerHTML=eventos(60);
     document.querySelectorAll('[data-tareas]').forEach(u=>{const todas=u.dataset.tareas==='todas';u.innerHTML=listaTareas(todas?E.tareas:E.tareas.filter(t=>t.proyecto===vista),todas)});
     ficha();conexiones(ca)}
-  if(p){$('cifras').innerHTML=Object.entries(p.cifras).map(([n,h])=>`<div>${puntos(h.at(-1).valor)}<span class="chip">${esc(n)}</span><br><span class="sub">${esc(corta(h.at(-1).fecha))}${h.length>1?' · antes '+esc(h.at(-2).valor):''}</span></div>`).join('')||'<p class="sub">Aún no hay cifras. Anota aquí las que quieras seguir.</p>';if(notasDe!==p.id){notasDe=p.id;$('notas').value=p.notas}}
+  if(p){$('cifras').innerHTML=Object.entries(p.cifras).map(([n,h])=>`<div>${grande(h.at(-1).valor)}<span class="chip">${esc(n)}</span><br><span class="sub">${esc(corta(h.at(-1).fecha))}${h.length>1?' · antes '+esc(h.at(-2).valor):''}</span></div>`).join('')||'<p class="sub">Aún no hay cifras. Anota aquí las que quieras seguir.</p>';if(notasDe!==p.id){notasDe=p.id;$('notas').value=p.notas}}
 }
 function conexiones(ca){
   $('paso1').hidden=E.credenciales;$('paso2').hidden=!E.credenciales;
