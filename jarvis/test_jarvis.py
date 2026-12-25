@@ -1,0 +1,167 @@
+"""Pruebas con un Google simulado: ningún dato de aquí es real."""
+import datetime as dt
+import json
+import os
+import tempfile
+import unittest
+import urllib.parse
+from unittest import mock
+
+os.environ["JARVIS_HOME"] = tempfile.mkdtemp()
+import jarvis as j  # noqa: E402
+
+HOY = dt.date.today()
+
+
+def hace(n):
+    return (HOY - dt.timedelta(n)).isoformat()
+
+
+def leidas():
+    return j.estado()["tareas"]
+
+
+def video(i, dias, titulo, estado="public", **st):
+    return {"id": i, "snippet": {"title": titulo, "tags": ["egipto"] if i == "prog" else [],
+                                 "publishedAt": hace(dias) + "T16:00:00Z"},
+            "contentDetails": {"duration": "PT10M5S"}, "statistics": {"viewCount": "1000", "likeCount": "9"},
+            "status": dict({"privacyStatus": estado}, **st)}
+
+
+VIDEOS = [video("a", 50, "Uno"), video("b", 45, "Dos"), video("c", 40, "Tres"), video("n", 6, "Nuevo"),
+          video("prog", 0, "Las PIRÁMIDES…", "private", publishAt=HOY.isoformat() + "T23:00:00Z")]
+CSV = "date,channel_id,video_id,video_thumbnail_impressions,video_thumbnail_impressions_ctr\nx,C,n,%s,%s\nx,C,n,100,0.10\n"
+
+
+class Google:
+    def __init__(self, monetizado=False):
+        self.monetizado, self.llamadas = monetizado, []
+
+    def __call__(self, url, metodo="GET", cabeceras=None, cuerpo=None):
+        self.llamadas.append((metodo, url, cuerpo))
+        u = urllib.parse.urlparse(url)
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        r = self.responder(u, q, metodo)
+        return r if isinstance(r, bytes) else json.dumps(r).encode()
+
+    def responder(self, u, q, metodo):
+        p = u.path
+        if p == "/token":
+            return {"access_token": "t", "expires_in": 3600}
+        if p.endswith("/channels"):
+            return {"items": [{"id": "C", "snippet": {"title": "Canal", "publishedAt": hace(90) + "T00:00:00Z"},
+                               "statistics": {"subscriberCount": "10", "viewCount": "5000"},
+                               "contentDetails": {"relatedPlaylists": {"uploads": "U"}}}]}
+        if p.endswith("/playlistItems"):
+            return {"items": [{"contentDetails": {"videoId": v["id"]}} for v in VIDEOS]}
+        if p.endswith("/videos"):
+            return {"items": VIDEOS}
+        if p.endswith("/jobs"):
+            return {"jobs": [{"id": "J", "reportTypeId": "channel_reach_basic_a1"}]}
+        if p.endswith("/J/reports"):
+            return {"reports": [
+                {"createTime": "2", "startTime": "2026-01-01T", "downloadUrl": "https://x/nuevo"},
+                {"createTime": "1", "startTime": "2026-01-01T", "downloadUrl": "https://x/viejo"}]}
+        if p == "/nuevo":
+            return (CSV % (300, "0.02")).encode()
+        if p == "/viejo":
+            return (CSV % (9999, "0.5")).encode()
+        if "calendar" in p:
+            return {"timeZone": "Europe/Madrid", "items": [
+                {"id": "ev", "summary": "Grabar", "start": {"dateTime": "2026-12-28T10:00:00+01:00"},
+                 "end": {"dateTime": "2026-12-28T11:30:00+01:00"}}]} if metodo != "DELETE" else b""
+        m, d = q["metrics"].split(","), q.get("dimensions")
+        if "estimatedRevenue" in m and not self.monetizado:
+            raise j.Fallo("Insufficient permission", 403)
+        if d == "day":
+            ini = dt.date.fromisoformat(q["startDate"])
+            claves = [(ini + dt.timedelta(i)).isoformat() for i in range((HOY - ini).days - 1)]
+            por = 20 if q.get("filters") == "video==n" else 100
+        else:
+            claves, por = [v["id"] for v in VIDEOS[:4]], 50
+        return {"columnHeaders": [{"name": n} for n in [d] + m], "rows": [[k] + [por] * len(m) for k in claves]}
+
+
+class Pruebas(unittest.TestCase):
+    def setUp(self):
+        for f in j.CASA.glob("*"):
+            f.unlink()
+        j.guardar("cliente.json", {"client_id": "i", "client_secret": "s"})
+        j.guardar("cuentas.json", {"C": {"tipo": "canal", "nombre": "Canal", "refresh_token": "r"},
+                                   "calendario": {"tipo": "calendario", "nombre": "Cal", "refresh_token": "r"}})
+        j.accesos.clear()
+        self.g = Google()
+        p = mock.patch.object(j, "pedir", self.g)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def videos(self):
+        j.refrescar()
+        self.assertEqual(j.estado()["errores"], {})
+        return {v["id"]: v for v in j.estado()["canales"][0]["videos"]}
+
+    def test_metricas_comparativa_y_prevision(self):
+        v = self.videos()
+        n = v["n"]
+        self.assertEqual((n["comparativa"]["veredicto"], n["comparativa"]["razon"]), ("por debajo", .2))
+        self.assertEqual([p["medio"] for p in n["prevision"]], [140, 600])
+        # el informe rehecho sustituye al viejo: 300 al 2 % y 100 al 10 %
+        self.assertEqual((n["impresiones"], n["ctr"]), (400, 4.0))
+        self.assertIsNone(n["cpm"])
+        self.assertEqual(v["prog"]["estado"], "programado")
+        self.assertEqual(v["prog"]["prevision"][0]["medio"], 700)
+
+    def test_ingresos(self):
+        self.g.monetizado = True
+        self.assertEqual(self.videos()["n"]["cpm"], 50)
+
+    def test_sin_referencias_no_hay_prevision(self):
+        with mock.patch.dict(globals(), {"VIDEOS": VIDEOS[:2] + VIDEOS[3:]}):
+            self.assertEqual(self.videos()["n"]["prevision"], [])
+
+    def test_respuesta_sin_claude(self):
+        self.videos()
+        with mock.patch.object(j, "ruta_claude", return_value=None):
+            r = j.conversar("Jarvis, ¿cómo va el vídeo de Egipto?")
+            self.assertEqual(r["video"], "prog")
+            self.assertIn("aún no está publicado", r["respuesta"])
+            self.assertIn("No hay datos de ingresos", j.conversar("¿cómo va el nuevo?")["respuesta"])
+            self.assertIn("Grabar", j.conversar("¿qué tengo en la agenda?")["respuesta"])
+
+    def test_claude_sin_claves_de_api_y_con_confirmacion(self):
+        self.videos()
+        dice = {"respuesta": "Te propongo moverlo.", "video": None, "acciones": [
+            {"tipo": "mover_evento", "id": "ev", "inicio": "2026-12-29T17:00"}, {"tipo": "borrar_evento", "id": "falso"}]}
+        salida = mock.Mock(stdout=json.dumps({"is_error": False, "result": "```json\n%s\n```" % json.dumps(dice)}), stderr="")
+        with mock.patch.object(j, "ruta_claude", return_value="/x/claude"), \
+                mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "k"}), \
+                mock.patch.object(j.subprocess, "run", return_value=salida) as run:
+            r = j.conversar("mueve la grabación")
+        self.assertNotIn("ANTHROPIC_API_KEY", run.call_args[1]["env"])
+        self.assertEqual(len(r["acciones"]), 1)
+        self.assertFalse([x for x in self.g.llamadas if x[0] == "PATCH"])
+        j.ejecutar(r["acciones"][0]["id"])
+        cuerpo = json.loads([x for x in self.g.llamadas if x[0] == "PATCH"][0][2])
+        self.assertEqual(cuerpo["end"]["dateTime"], "2026-12-29T18:30:00")
+        with self.assertRaises(j.Fallo):
+            j.ejecutar(r["acciones"][0]["id"])
+
+    def test_proyecto_sin_youtube(self):
+        self.videos()
+        p = j.cambiar_proyectos("crear", {"nombre": "Tienda"})
+        a = j.preparar({"tipo": "anotar_cifra", "proyecto": p, "nombre": "Ventas", "valor": "340 €"})
+        j.ejecutar(a["id"])
+        j.ejecutar(j.preparar({"tipo": "crear_tarea", "titulo": "Hacer fotos", "proyecto": p})["id"])
+        with mock.patch.object(j, "ruta_claude", return_value=None):
+            r = j.conversar("¿cómo va la tienda?")["respuesta"]
+        self.assertIn("340 €", r)
+        self.assertIn("Hacer fotos", r)
+        j.cambiar_proyectos("borrar", {"id": p})
+        self.assertEqual((leidas(), j.estado()["proyectos"]), ([], []))
+
+    def test_archivos_privados(self):
+        self.assertEqual((j.CASA / "cuentas.json").stat().st_mode & 0o777, 0o600)
+
+
+if __name__ == "__main__":
+    unittest.main()
