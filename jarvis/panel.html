@@ -54,7 +54,7 @@ ol{padding-left:22px}ol li{display:list-item;border:0;padding:4px 0}
 <p><a href="https://github.com/bayonajorge26-beep/Logros-App/blob/claude/brave-edison-lpq2nu/jarvis/README.md#2-permiso-de-google" target="_blank" rel="noopener">Abrir la guía paso a paso</a></p>
 <p><label>Elige aquí el archivo JSON descargado de Google:<br><input type="file" id="json" accept=".json,application/json"></label></p></div>
 <div id="paso2"><ul id="cuentas"></ul><div class="row"><button class="main" id="cc">Añadir canal de YouTube</button><button id="ck">Conectar Google Calendar</button></div></div>
-<p class="sub" id="cl" style="margin-top:14px"></p></section>
+<p style="margin:20px 0 6px"><label for="cer"><b>Cerebro</b></label></p><select id="cer" style="height:44px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);max-width:100%"></select><p class="sub" id="cl" style="margin-top:8px"></p></section>
 <section id="crear" hidden><h2>Nuevo proyecto</h2><form class="add" id="cp"><input id="cpn" aria-label="Nombre del proyecto" placeholder="Nombre del proyecto"><button class="main">Crear</button></form><p class="sub" style="margin-top:12px">Para un canal de YouTube, usa Conexiones: se crea solo.</p></section>
 <section id="errores" hidden></section>
 <section id="ficha" hidden></section>
@@ -84,7 +84,9 @@ function pintar(){
   $('conex').hidden=!(verAjustes||!ps.length&&!E.cuentas.length);$('paso1').hidden=E.credenciales;$('paso2').hidden=!E.credenciales;
   $('cuentas').innerHTML=E.cuentas.map(a=>`<li><span>${esc(a.nombre)}</span><button data-des="${esc(a.id)}">Desconectar</button></li>`).join('');
   $('ck').hidden=E.cuentas.some(a=>a.tipo==='calendario');
-  $('cl').textContent=E.claude?'Claude Code detectado: las respuestas usan los límites de tu plan de Claude.':'Claude Code no está instalado: Jarvis responde con los datos calculados, sin análisis de IA ni cambios de calendario por voz.';
+  const ms=E.modelos||[],ops=[['auto','Automático (modelo local; si no hay, Claude)'],...ms.map(m=>['local:'+m,m+' (en este Mac)']),...(E.claude?[['claude','Claude (tu plan)']]:[]),['datos','Sin IA, solo cálculos']];if(E.cerebro&&!ops.some(o=>o[0]===E.cerebro))ops.push([E.cerebro,E.cerebro.replace('local:','')+' (no disponible)']);
+  if(document.activeElement!==$('cer'))$('cer').innerHTML=ops.map(([a,b])=>`<option value="${esc(a)}"${a===E.cerebro?' selected':''}>${esc(b)}</option>`).join('');
+  const ca=E.cerebro_activo||'datos';$('cl').textContent=ca==='claude'?'Ahora responde Claude, con los límites de tu plan.':ca==='datos'?'Ahora responde sin IA: da cifras, pero no analiza ni cambia el calendario.':'Ahora responde '+ca.slice(6)+' en este Mac. Es gratis y tus datos no se envían a ninguna IA externa.';
   const er=Object.entries(E.errores||{});$('errores').hidden=!er.length;$('errores').innerHTML=er.map(([k,v])=>`<p class="aviso"><b>${esc(k)}:</b> ${esc(v)}</p>`).join('');
   const d=c?c.dias.slice(-28):[],sum=k=>d.reduce((a,x)=>a+x[k],0),max=Math.max(1,...d.map(x=>x.views));
   $('kpi').innerHTML=c?[['Vistas',num(sum('views'))],['Horas vistas',num(sum('estimatedMinutesWatched')/60)],['Suscriptores',num(c.suscriptores)],['Nuevos, netos',num(sum('subscribersGained')-sum('subscribersLost'))]].map(([a,b])=>`<div><b>${b}</b><span class="sub">${a}</span></div>`).join(''):`<p class="sub">${E.actualizando?'Leyendo tus datos de YouTube…':'Conecta un canal para ver sus datos.'}</p>`;
@@ -149,6 +151,7 @@ $('acciones').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
 /* ---- resto de controles ---- */
 $('canal').onchange=e=>{elegido=e.target.value;pintar()};
 $('act').onclick=async()=>{try{await post('refrescar');setTimeout(cargar,500)}catch(e){falla(e)}};
+$('cer').onchange=async e=>{e.target.blur();try{await post('cerebro',{cerebro:e.target.value});cargar()}catch(x){falla(x)}};
 $('aj').onclick=()=>{verAjustes=!verAjustes;pintar()};
 $('np').onclick=()=>{$('crear').hidden=!$('crear').hidden;$('cpn').focus()};
 const proy=async(d,luego)=>{try{const r=await post('proyectos',{id:elegido,...d});luego?.(r);cargar()}catch(e){falla(e)}};

@@ -94,6 +94,17 @@ class Pruebas(unittest.TestCase):
         p = mock.patch.object(j, "pedir", self.g)
         p.start()
         self.addCleanup(p.stop)
+        self.modelos = []  # Ollama simulado
+        p = mock.patch.object(j, "ollama", self.ollama)
+        p.start()
+        self.addCleanup(p.stop)
+        j.charla.clear()
+
+    def ollama(self, ruta, cuerpo=None, espera=0):
+        if ruta == "/api/tags":
+            return {"models": self.modelos}
+        self.enviado = cuerpo
+        return {"message": {"content": self.contesta}}
 
     def videos(self):
         j.refrescar()
@@ -114,6 +125,14 @@ class Pruebas(unittest.TestCase):
     def test_ingresos(self):
         self.g.monetizado = True
         self.assertEqual(self.videos()["n"]["cpm"], 50)
+
+    def test_hora_local_del_estreno(self):
+        iso = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(1)).isoformat()
+        self.assertTrue(j.cuando_sale(iso).startswith("mañana, el "))
+        os.environ["TZ"] = "Europe/Madrid"
+        j.time.tzset()
+        self.addCleanup(lambda: (os.environ.pop("TZ"), j.time.tzset()))
+        self.assertEqual(j.hora_local("2027-01-06T16:00:00Z"), "2027-01-06T17:00")
 
     def test_sin_referencias_no_hay_prevision(self):
         with mock.patch.dict(globals(), {"VIDEOS": VIDEOS[:2] + VIDEOS[3:]}):
@@ -145,6 +164,35 @@ class Pruebas(unittest.TestCase):
         self.assertEqual(cuerpo["end"]["dateTime"], "2026-12-29T18:30:00")
         with self.assertRaises(j.Fallo):
             j.ejecutar(r["acciones"][0]["id"])
+
+    def test_modelo_local(self):
+        self.videos()
+        self.modelos = [{"name": "x:cloud"}, {"name": "y", "remote_host": "https://ollama.com"}, {"name": "abierto:4b"}]
+        self.contesta = json.dumps({"respuesta": "Sin publicar.", "acciones": []})
+        with mock.patch.object(j, "ruta_claude", return_value="/x/claude"), \
+                mock.patch.object(j, "preguntar_claude") as claude:
+            self.assertEqual(j.modelos_locales(), ["abierto:4b"])
+            r = j.conversar("¿cómo va el de Egipto?")
+            self.assertEqual((r["respuesta"], r["video"], self.enviado["model"]), ("Sin publicar.", "prog", "abierto:4b"))
+            self.assertIn("aún no está publicado", self.enviado["messages"][1]["content"])
+            # elegido a propósito y estropeado: contesta con datos, nunca salta a Claude
+            j.elegir_cerebro("local:abierto:4b")
+            self.contesta, self.modelos = "roto", []
+            r = j.conversar("¿cómo va el de Egipto?")
+            self.assertIn("Contesto solo con los datos", r["aviso"])
+            claude.assert_not_called()
+            with self.assertRaises(j.Fallo):
+                j.elegir_cerebro("local:x:cloud")
+
+    def test_modelo_local_solo_propone_si_se_pide(self):
+        self.videos()
+        self.modelos = [{"name": "abierto:4b"}]
+        self.contesta = json.dumps({"respuesta": "Ya he creado la tarea.", "acciones": [{"tipo": "crear_tarea", "titulo": "Marte"}]})
+        self.assertEqual(j.conversar("¿cómo va el vídeo programado de Egipto?")["acciones"], [])
+        r = j.conversar("Créame una tarea: Marte")
+        self.assertEqual(len(r["acciones"]), 1)
+        self.assertIn("Falta que lo confirmes", r["respuesta"])
+        self.assertEqual(j.estado()["tareas"], [])
 
     def test_proyecto_sin_youtube(self):
         self.videos()

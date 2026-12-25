@@ -3,7 +3,7 @@
 
 Solo usa la biblioteca estándar de Python (3.9 o superior) y las APIs oficiales
 de Google. Todo se guarda en ~/.jarvis; nada sale de este ordenador salvo las
-llamadas a Google y, si Claude Code está instalado, la pregunta que se le hace.
+llamadas a Google y, solo si se elige Claude como cerebro, lo que se le pregunta.
 """
 import base64
 import csv
@@ -38,6 +38,7 @@ YT = "https://www.googleapis.com/youtube/v3/"
 ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
 REPORTING = "https://youtubereporting.googleapis.com/v1/"
 CALENDARIO = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+OLLAMA = "http://127.0.0.1:11434"
 PERMISOS = {
     "canal": [
         "https://www.googleapis.com/auth/youtube.readonly",
@@ -481,7 +482,9 @@ def estado():
             "actualizando": cerrojo_refresco.locked(), "tareas": leer("tareas.json", []),
             "proyectos": leer("proyectos.json", []),
             "cuentas": [{"id": k, "tipo": v["tipo"], "nombre": v["nombre"]} for k, v in leer("cuentas.json", {}).items()],
-            "credenciales": (CASA / "cliente.json").exists(), "claude": bool(ruta_claude())}
+            "credenciales": (CASA / "cliente.json").exists(), "claude": bool(ruta_claude()),
+            "modelos": modelos_locales(), "cerebro": leer("ajustes.json", {}).get("cerebro", "auto"),
+            "cerebro_activo": cerebro()}
 
 
 # ---------------------------------------------------------------- acciones con confirmación
@@ -681,11 +684,22 @@ def coma(n, dec=1):
     return ("%.*f" % (dec, n)).replace(".", ",")
 
 
+def hora_local(iso):
+    """'2027-01-06T16:00:00Z' -> '2027-01-06T17:00' en la hora de este ordenador."""
+    return dt.datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%dT%H:%M")
+
+
+def cuando_sale(iso):
+    local = hora_local(iso)
+    faltan = (dt.date.fromisoformat(local[:10]) - dt.date.today()).days
+    return "%s, el %s" % ({0: "hoy", 1: "mañana"}.get(faltan, "dentro de %d días" % faltan), bonita(local))
+
+
 def resumen_video(v):
     prev = ["A %d días, entre %s y %s vistas, con %s como valor central (según %d vídeos tuyos)." % (
         p["dias"], miles(p["bajo"]), miles(p["alto"]), miles(p["medio"]), p["referencias"]) for p in v["prevision"]]
     if v["estado"] == "programado":
-        t = ["«%s» aún no está publicado: sale el %s." % (v["titulo"], bonita(v["fecha"][:10]))]
+        t = ["«%s» aún no está publicado: sale %s." % (v["titulo"], cuando_sale(v["fecha"]))]
         return " ".join(t + (prev or ["Todavía no hay vídeos comparables suficientes para una previsión."]) + v["consejos"])
     t = ["«%s» lleva %s vistas y %s likes." % (v["titulo"], miles(v["vistas"]), miles(v["likes"]))]
     if v["estado"] != "público":
@@ -733,6 +747,44 @@ def respuesta_local(pregunta, e):
         c["nombre"], miles(c["suscriptores"]), miles(sum(d["views"] for d in c["dias"][-28:]))) for c in e["canales"]), None
 
 
+def ollama(ruta, cuerpo=None, espera=2):
+    """Habla con Ollama en este mismo ordenador, sin pasar por ningún proxy."""
+    req = urllib.request.Request(OLLAMA + ruta, headers={"Content-Type": "application/json"},
+                                 data=None if cuerpo is None else json.dumps(cuerpo).encode())
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=espera) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raise Fallo(e.read().decode("utf-8", "replace")[:200])
+    except (OSError, ValueError) as e:
+        raise Fallo("Ollama no responde: %s" % e)
+
+
+def modelos_locales():
+    """Modelos descargados. Se descartan los que Ollama ejecuta en su nube."""
+    try:
+        lista = ollama("/api/tags").get("models", [])
+    except Fallo:
+        return []
+    return [m["name"] for m in lista if not m.get("remote_host") and not m.get("remote_model")
+            and not m["name"].endswith("cloud") and "embed" not in m["name"]]
+
+
+def cerebro():
+    """'claude', 'datos' o 'local:<modelo>'. Si se elige uno local, nunca se cambia a Claude."""
+    elegido = leer("ajustes.json", {}).get("cerebro", "auto")
+    if elegido != "auto":
+        return elegido
+    modelos = modelos_locales()
+    return "local:" + modelos[0] if modelos else "claude" if ruta_claude() else "datos"
+
+
+def elegir_cerebro(nuevo):
+    if nuevo not in ["auto", "claude", "datos"] + ["local:" + m for m in modelos_locales()]:
+        raise Fallo("Ese cerebro no está disponible.")
+    guardar("ajustes.json", dict(leer("ajustes.json", {}), cerebro=nuevo))
+
+
 def ruta_claude():
     casa = str(Path.home())
     return shutil.which("claude", path=os.pathsep.join([
@@ -752,9 +804,53 @@ def contexto(e):
     return {"ahora": dt.datetime.now().strftime("%A %Y-%m-%dT%H:%M"),
             "canales": [{"id": c["id"], "nombre": c["nombre"], "suscriptores": c["suscriptores"], "datos_hasta": c["datos_hasta"],
                          "impresiones_desde": c["alcance_desde"], "avisos": c["avisos"], "ultimos_28_dias": c["dias"][-28:],
-                         "videos": [dict({k: v.get(k) for k in campos}, temas=v["etiquetas"][:6]) for v in c["videos"]]}
+                         "videos": [dict({k: v.get(k) for k in campos}, temas=v["etiquetas"][:6],
+                                         fecha=hora_local(v["fecha"])) for v in c["videos"]]}
                         for c in e["canales"]],
             "calendario": e["calendario"], "tareas": e["tareas"], "proyectos": e["proyectos"]}
+
+
+PIDE_CAMBIO = re.compile(
+    r"\b(crea|anade|apunta|anota|registra|pon|mete|mueve|mover|cambia|pasa|retrasa|adelanta|borra|elimina|quita|cancela|"
+    r"marca|completa|agenda|programa|recuerda|recordar|haz)(r|me|lo|la|melo|mela|rme|rlo|rla)?\b|\b(he|ya) (hecho|terminado|acabado)\b")
+
+ESQUEMA = {"type": "object", "required": ["respuesta", "acciones"], "properties": {
+    "respuesta": {"type": "string"},
+    "acciones": {"type": "array", "items": {"type": "object", "required": ["tipo"], "properties": dict(
+        {k: {"type": "string"} for k in ("id", "titulo", "inicio", "proyecto", "nombre", "valor")},
+        minutos={"type": "integer"},
+        tipo={"type": "string", "enum": ["crear_evento", "mover_evento", "borrar_evento", "crear_tarea",
+                                         "completar_tarea", "crear_proyecto", "anotar_cifra"]})}}}}
+
+
+def preguntar_local(modelo, pregunta, e):
+    """Modelo abierto en este ordenador. Recibe solo lo necesario y un resumen ya
+    calculado, porque los modelos pequeños se pierden con muchos datos."""
+    directo = buscar_video(pregunta, e["canales"])
+    anterior = next((x["persona"] for x in reversed(charla) if "persona" in x), "")
+    v = directo or buscar_video(anterior, e["canales"])
+    todo = contexto(e)
+    for c in todo["canales"]:
+        dias = c.pop("ultimos_28_dias")
+        c["vistas_28_dias"] = sum(d["views"] for d in dias)
+        c["videos"] = [{k: x[k] for k in ("titulo", "estado", "fecha", "vistas", "ctr", "retencion")}
+                       for x in c["videos"] if x["estado"] in ("público", "programado")][:12]
+    if todo["calendario"]:
+        todo["calendario"] = [{k: x[k] for k in ("id", "titulo", "inicio", "fin")}
+                              for x in todo["calendario"]["eventos"][:20]]
+    todo["video_consultado"] = next((x for c in contexto(e)["canales"] for x in c["videos"] if v and x["id"] == v["id"]), None)
+    todo["resumen_calculado"] = resumen_video(v) if v else respuesta_local(pregunta, e)[0]
+    extra = "\n\"resumen_calculado\" ya es correcto: básate en sus cifras sin cambiarlas y añade tu opinión. Deja \"acciones\" vacío salvo que la pregunta pida crear, mover, borrar, anotar o completar algo."
+    entrada = json.dumps({"datos": todo, "conversacion": charla[-4:], "pregunta": pregunta}, ensure_ascii=False)
+    r = ollama("/api/chat", {"model": modelo, "stream": False, "think": False, "format": ESQUEMA, "keep_alive": "10m",
+                             "options": {"num_ctx": 12288, "num_predict": 700, "temperature": 0.2},
+                             "messages": [{"role": "system", "content": INSTRUCCIONES + extra},
+                                          {"role": "user", "content": entrada}]}, 240)
+    try:
+        d = json.loads(r["message"]["content"])
+        return str(d["respuesta"]), directo and directo["id"], (d.get("acciones") or []) if PIDE_CAMBIO.search(llano(pregunta)) else []
+    except (ValueError, KeyError, TypeError):
+        raise Fallo("el modelo no ha dado una respuesta válida")
 
 
 def preguntar_claude(pregunta, e):
@@ -785,16 +881,24 @@ def conversar(pregunta):
     if not pregunta:
         raise Fallo("No he oído nada.")
     e, aviso, acciones = estado(), None, []
-    if ruta_claude():
+    quien = cerebro()
+    if quien != "datos":
         try:
-            texto, video, crudas = preguntar_claude(pregunta, e)
+            if quien == "claude":
+                if not ruta_claude():
+                    raise Fallo("Claude Code no está instalado")
+                texto, video, crudas = preguntar_claude(pregunta, e)
+            else:
+                texto, video, crudas = preguntar_local(quien[6:], pregunta, e)
             for a in crudas[:5]:
                 try:
                     acciones.append(preparar(a))
                 except (Fallo, ValueError, TypeError, AttributeError) as x:
                     aviso = "No he podido preparar una acción: %s" % x
+            if acciones and quien != "claude":  # un modelo pequeño puede dar por hecho lo que solo propone
+                texto = "Te propongo esto: %s. Falta que lo confirmes." % "; ".join(a["texto"] for a in acciones)
         except (Fallo, OSError, subprocess.SubprocessError) as x:
-            aviso = "Claude no ha respondido (%s). Contesto solo con los datos." % str(x)[:200]
+            aviso = "El cerebro no ha respondido (%s). Contesto solo con los datos." % str(x)[:200]
             texto, video = respuesta_local(pregunta, e)
     else:
         texto, video = respuesta_local(pregunta, e)
@@ -897,6 +1001,8 @@ class Manejador(BaseHTTPRequestHandler):
                 cambiar_tareas(d.get("que"), d)
             elif ruta == "/api/proyectos":
                 r = {"id": cambiar_proyectos(d.get("que"), d)}
+            elif ruta == "/api/cerebro":
+                elegir_cerebro(d.get("cerebro"))
             elif ruta == "/api/refrescar":
                 en_segundo_plano(refrescar)
             elif ruta == "/api/credenciales":

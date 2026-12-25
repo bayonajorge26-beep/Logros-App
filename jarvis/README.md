@@ -2,7 +2,7 @@
 
 Panel local para Mac con todos tus proyectos, tu calendario y tus tareas. Cada canal de YouTube conectado es un proyecto con sus datos de Studio; los que no son de YouTube se crean con **Nuevo proyecto** y llevan notas, cifras que anotas tú y tareas. Le preguntas escribiendo o diciendo «Jarvis, ¿cómo va el vídeo de…?».
 
-No usa servicios de pago: los datos salen de las APIs oficiales de Google (gratuitas, con un límite diario muy por encima de este uso) y el análisis, de tu plan de Claude si tienes Claude Code. Sin Claude Code también funciona, con respuestas calculadas a partir de los datos.
+No usa servicios de pago: los datos salen de las APIs oficiales de Google (gratuitas, con un límite diario muy por encima de este uso) y el análisis, de un modelo abierto en tu Mac o de tu plan de Claude, lo que elijas.
 
 ## 1. Instalar
 
@@ -32,12 +32,30 @@ Solo se hace una vez. No hace falta tarjeta; si Google ofrece la prueba gratuita
 
 ## 3. El cerebro (opcional)
 
+Se elige en **Conexiones → Cerebro**. Sin ninguno, Jarvis da cifras, comparativas y previsión, pero no analiza ni propone cambios de calendario.
+
+### Modelo abierto en tu Mac (recomendado para no gastar nada)
+
+1. Instala [Ollama](https://ollama.com/download/mac) y ábrelo.
+2. Mira la memoria del Mac en **menú Apple → Acerca de este Mac** y descarga un modelo en Terminal:
+
+   | Memoria | Comando | Descarga aproximada |
+   |---|---|---|
+   | 8 GB | `ollama pull qwen3.5:4b` | 3,3 GB |
+   | 16 GB o más | `ollama pull qwen3.5:9b` | 6,6 GB |
+
+3. En Jarvis, abre **Conexiones** y elige el modelo.
+
+Con el de 9B las respuestas son más completas; el de 4B es más escueto y se despista más. No hace falta cuenta y los datos no se envían a ninguna IA externa. Jarvis oculta los modelos que Ollama ejecuta en su nube. Si eliges uno local y falla, contesta con los cálculos; nunca pasa a Claude.
+
+### Claude
+
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash
 claude
 ```
 
-Inicia sesión con tu cuenta de Claude, no con una clave de API. Cada pregunta gasta de los límites normales de tu plan. Jarvis retira las claves de API del entorno para no facturar por esa vía. Si en tu cuenta tienes activado el uso extra de pago, Claude puede cobrarlo al agotar el plan: desactívalo en los ajustes de Claude si no lo quieres.
+Inicia sesión con tu cuenta de Claude, no con una clave de API. Cada pregunta gasta de los límites normales de tu plan. Jarvis retira las claves de API del entorno para no facturar por esa vía. Si tienes activado el uso extra de pago, desactívalo en los ajustes de Claude si no lo quieres.
 
 ## Qué puede y qué no
 
@@ -49,7 +67,7 @@ Inicia sesión con tu cuenta de Claude, no con una clave de API. Cada pregunta g
 - **Voz:** Chrome envía el audio a Google para transcribirlo mientras «Escuchar» está activo.
 - **YouTube:** solo lectura; no puede modificar tus vídeos.
 
-Los permisos y datos se guardan en `~/.jarvis`. Con Claude Code, los datos del panel, incluidos los títulos del calendario, se envían a Claude en cada pregunta.
+Los permisos y datos se guardan en `~/.jarvis`. Si eliges Claude como cerebro, los datos del panel, incluidos los títulos del calendario, se envían a Claude en cada pregunta.
 
 ## Desinstalar
 
