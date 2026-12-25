@@ -1,6 +1,6 @@
 # Jarvis
 
-Panel local para Mac con todos tus proyectos, tu calendario y tus tareas. Cada canal de YouTube conectado es un proyecto con sus datos de Studio; los que no son de YouTube se crean con **Nuevo proyecto** y llevan notas, cifras que anotas tú y tareas. Le preguntas escribiendo o diciendo «Jarvis, ¿cómo va el vídeo de…?».
+Panel local para Mac con todos tus proyectos, tu correo, tu calendario y tus tareas. Cada canal de YouTube conectado es un proyecto con sus datos de Studio; los que no son de YouTube se crean con **Nuevo proyecto** y llevan notas, cifras que anotas tú y tareas. Le preguntas escribiendo o diciendo «Jarvis, ¿cómo va el vídeo de…?».
 
 No usa servicios de pago: los datos salen de las APIs oficiales de Google (gratuitas, con un límite diario muy por encima de este uso) y el análisis, de un modelo abierto en tu Mac o de tu plan de Claude, lo que elijas.
 
@@ -26,11 +26,12 @@ Solo se hace una vez. No hace falta tarjeta; si Google ofrece la prueba gratuita
    - [YouTube Analytics API](https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com)
    - [YouTube Reporting API](https://console.cloud.google.com/apis/library/youtubereporting.googleapis.com)
    - [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)
+   - [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com)
 3. Abre [Google Auth Platform](https://console.cloud.google.com/auth/overview), pulsa **Comenzar**, pon `Jarvis` como nombre, tu correo y público **Externo**.
 4. En **Público**, añade como usuario de prueba cada cuenta de Google que vayas a conectar. En este modo el permiso caduca cada 7 días y hay que volver a conectar. **Publicar aplicación** lo evita, pero Google pide antes una página principal y una política de privacidad públicas.
 5. En **Clientes**, crea un cliente de tipo **App de escritorio** y descarga el **JSON**.
 6. En Jarvis, elige ese archivo y pulsa **Añadir canal de YouTube**. Google avisará de que no ha verificado la aplicación (es la tuya): **Configuración avanzada → Ir a Jarvis**. Marca todas las casillas.
-7. Repite **Añadir canal** por cada canal, eligiendo su cuenta, y pulsa **Conectar Google Calendar**.
+7. Repite **Añadir canal** por cada canal, eligiendo su cuenta. Para el correo y la agenda, pulsa **Conectar** en Gmail o en Google Calendar: es un solo permiso para los dos.
 
 ## 3. El cerebro (opcional)
 
@@ -59,6 +60,17 @@ claude
 
 Inicia sesión con tu cuenta de Claude, no con una clave de API. Cada pregunta gasta de los límites normales de tu plan. Jarvis retira las claves de API del entorno para no facturar por esa vía. Si tienes activado el uso extra de pago, desactívalo en los ajustes de Claude si no lo quieres.
 
+## Qué hay en la pantalla
+
+- **Inicio:** lo de hoy, el próximo estreno, tus proyectos, la agenda, el correo y tus accesos.
+- **Mapa:** todos los proyectos y lo que cuelga de cada uno.
+- **Tareas:** las de hoy con su progreso, las de más adelante y las que no tienen fecha. Las de **Todos los días** vuelven a estar pendientes cada mañana.
+- **Calendario:** el mes con tus vídeos, tus tareas y tus citas de Google. Pulsa un día para verlo o añadirle algo. Los vídeos y las tareas salen aunque no conectes Google Calendar.
+- **Correo:** los no leídos de la bandeja principal de los últimos 14 días.
+- **Accesos:** enlaces a cualquier web (Canva, Drive, tu tienda), sueltos o dentro de un proyecto.
+
+Lo secundario queda detrás de **Mostrar más**.
+
 ## Las analíticas de cada canal
 
 Con periodos de 7, 28, 90 y 365 días o desde el inicio, comparados con el anterior: **Resumen**, **Contenido**, **Alcance** (impresiones, CTR, fuentes, búsquedas), **Interacción**, **Audiencia** (edad, género, países, dispositivos) e **Ingresos**. Al pulsar un vídeo sale su curva de retención y de dónde vienen sus vistas.
@@ -71,11 +83,12 @@ Lo que las APIs de Google no dan y solo está en YouTube Studio: el tiempo real 
 - **Ingresos y CPM:** solo existen en canales monetizados.
 - **Retraso:** YouTube Analytics va unos dos días por detrás; las vistas totales son más recientes.
 - **Previsión:** aplica la evolución de tus vídeos públicos del mismo formato. Con menos de 3 comparables no da ninguna.
-- **Calendario:** Jarvis propone los cambios y tú los confirmas con un botón.
+- **Calendario:** los cambios que pides a Jarvis los confirmas con un botón. De Google se leen este mes y los tres siguientes.
+- **Correo:** solo lectura. Jarvis ve remitente, asunto y las primeras palabras; no puede enviar, borrar ni marcar nada.
 - **Voz:** Chrome envía el audio a Google para transcribirlo mientras «Escuchar» está activo.
 - **YouTube:** solo lectura; no puede modificar tus vídeos.
 
-Los permisos y datos se guardan en `~/.jarvis`. Si eliges Claude como cerebro, los datos del panel, incluidos los títulos del calendario, se envían a Claude en cada pregunta.
+Los permisos y datos se guardan en `~/.jarvis`. Si eliges Claude como cerebro, los datos del panel, incluidos los títulos del calendario y las tareas, se envían a Claude en cada pregunta. El correo solo se envía si preguntas por él.
 
 ## Desinstalar
 

@@ -67,6 +67,14 @@ class Google:
             return (CSV % (300, "0.02")).encode()
         if p == "/viejo":
             return (CSV % (9999, "0.5")).encode()
+        if p.endswith("/profile"):
+            return {"emailAddress": "yo@ejemplo.com"}
+        if p.endswith("/messages"):
+            return {"messages": [{"id": "m1"}, {"id": "m2"}]}
+        if "/messages/" in p:
+            n = int(p[-1])
+            return {"threadId": "h%d" % n, "internalDate": str(n * 10 ** 12), "snippet": "Hola &amp; adiós", "payload": {"headers": [
+                {"name": "From", "value": '"Marca %d" <a@b.com>' % n}, {"name": "Subject", "value": "Propuesta %d" % n}]}}
         if "calendar" in p:
             return {"timeZone": "Europe/Madrid", "items": [
                 {"id": "ev", "summary": "Grabar", "start": {"dateTime": "2026-12-28T10:00:00+01:00"},
@@ -269,6 +277,75 @@ class Pruebas(unittest.TestCase):
         self.assertIn("Hacer fotos", r)
         j.cambiar_proyectos("borrar", {"id": p})
         self.assertEqual((leidas(), j.estado()["proyectos"]), ([], []))
+
+    def test_correo(self):
+        self.videos()
+        self.assertIsNone(j.estado()["correo"])
+        j.guardar("cuentas.json", dict(j.leer("cuentas.json", {}), correo={"tipo": "correo", "nombre": "Gmail", "refresh_token": "r"}))
+        antes = j.estado()["actualizado"]
+        j.refrescar(solo_personal=True)
+        c = j.estado()["correo"]
+        self.assertEqual((c["sin_leer"], c["mensajes"][0]["de"], c["mensajes"][0]["inicio"]), (2, "Marca 2", "Hola & adiós"))
+        self.assertEqual(j.estado()["actualizado"], antes)
+        e = j.estado()
+        self.assertIn("«Propuesta 2»", j.respuesta_local("¿tengo correos?", e)[0])
+        self.assertIn("correo", j.contexto(e, "¿qué correos tengo?"))
+        self.assertNotIn("correo", j.contexto(e, "¿cómo va el canal?"))
+        self.assertFalse([x for x in self.g.llamadas if "gmail" in x[1] and x[0] != "GET"])
+        j.desconectar("correo")
+        self.assertIsNone(j.estado()["correo"])
+
+    def test_permiso_personal(self):
+        def entrar(permisos):
+            j.guardar("cuentas.json", {})
+            estado = urllib.parse.parse_qs(urllib.parse.urlparse(j.empezar_oauth("personal")).query)["state"][0]
+            with mock.patch.object(j, "pedir_token", return_value={"access_token": "t", "refresh_token": "r", "scope": " ".join(permisos)}):
+                return j.terminar_oauth(estado, "x"), sorted(j.leer("cuentas.json", {}))
+        cal, correo = j.PERMISOS["personal"]
+        self.assertEqual(entrar([cal, correo]), ("Google Calendar y Gmail", ["calendario", "correo"]))
+        self.assertEqual(entrar([correo]), ("Gmail", ["correo"]))
+        with self.assertRaises(j.Fallo):
+            entrar([])
+
+    def test_tareas_diarias_y_con_fecha(self):
+        j.guardar("tareas.json", [{"id": "v", "titulo": "Vieja", "hecha": False, "proyecto": None}])
+        j.cambiar_tareas("crear", {"titulo": "Estirar", "cada": "dia"})
+        j.cambiar_tareas("crear", {"titulo": "Guion", "fecha": hace(-3)})
+        vieja, estirar, guion = leidas()
+        self.assertEqual((vieja["fecha"], vieja["cada"], guion["fecha"]), (None, None, hace(-3)))
+        j.cambiar_tareas("hecha", {"id": estirar["id"]})
+        self.assertTrue(leidas()[1]["hecha"])
+        guardadas = j.leer("tareas.json", [])
+        guardadas[1]["hecha_el"] = hace(1)
+        j.guardar("tareas.json", guardadas)
+        self.assertFalse(leidas()[1]["hecha"])
+        self.assertEqual(j.respuesta_local("¿qué tareas tengo hoy?", j.estado())[0], "Tienes pendiente hoy: Estirar.")
+        j.cambiar_tareas("fecha", {"id": guion["id"], "fecha": hace(0)})
+        self.assertIn("Guion", j.respuesta_local("tareas de hoy", j.estado())[0])
+        with self.assertRaises(j.Fallo):
+            j.cambiar_tareas("crear", {"titulo": "Mal", "fecha": "ayer"})
+        self.assertIn("para todos los días", j.preparar({"tipo": "crear_tarea", "titulo": "Leer", "cada": "dia"})["texto"])
+        j.guardar("tareas.json", [])
+
+    def test_calendario_del_mes(self):
+        def ev(i, a, b):
+            return {"id": i, "summary": i, "start": {"date": a}, "end": {"date": b}}
+        r = {"timeZone": "Europe/Madrid", "items": [ev("pasado", hace(3), hace(2)), ev("hoy", hace(0), hace(-1)), ev("lejos", hace(-60), hace(-59))]}
+        with mock.patch.object(j, "google", return_value=r):
+            c = j.traer_calendario()
+        self.assertEqual([e["id"] for e in c["todos"]], ["pasado", "hoy", "lejos"])
+        self.assertEqual([e["id"] for e in c["eventos"]], ["hoy"])
+        self.assertNotIn("todos", j.contexto(dict(j.estado(), calendario=c))["calendario"])
+
+    def test_enlaces(self):
+        j.cambiar_enlaces("crear", {"url": "www.canva.com/x", "proyecto": "C"})
+        x = j.estado()["enlaces"][0]
+        self.assertEqual((x["nombre"], x["url"], x["proyecto"]), ("canva.com", "https://www.canva.com/x", "C"))
+        for malo in ("javascript://x/%0aalert(1)", "", "hola que tal"):
+            with self.assertRaises(j.Fallo):
+                j.cambiar_enlaces("crear", {"url": malo})
+        j.cambiar_enlaces("borrar", {"id": x["id"]})
+        self.assertEqual(j.estado()["enlaces"], [])
 
     def test_archivos_privados(self):
         self.assertEqual((j.CASA / "cuentas.json").stat().st_mode & 0o777, 0o600)
