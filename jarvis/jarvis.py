@@ -33,7 +33,7 @@ CASA = Path(os.environ.get("JARVIS_HOME", str(Path.home() / ".jarvis")))
 PUERTO = int(os.environ.get("JARVIS_PORT", "8765"))
 ORIGEN = "http://127.0.0.1:%d" % PUERTO
 CADA = 3 * 3600  # segundos entre actualizaciones automáticas
-VERSION = 2  # al subirla, los datos guardados se vuelven a pedir
+VERSION = 3  # al subirla, los datos guardados se vuelven a pedir
 
 YT = "https://www.googleapis.com/youtube/v3/"
 ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
@@ -394,8 +394,9 @@ def traer_canal(canal):
         ingresos = {f["video"]: f for f in informe(canal, [
             "estimatedRevenue", "views", "cpm", "playbackBasedCpm"], inicio,
             dimensions="video", sort="-estimatedRevenue", maxResults=200, currency="EUR")}
-        if not ingresos:
-            avisos.append("YouTube no da datos de ingresos para este canal.")
+        if not any(f["estimatedRevenue"] for f in ingresos.values()):
+            ingresos = {}  # sin monetizar, YouTube no da error: responde con todo a cero
+            avisos.append("Sin ingresos ni CPM: YouTube solo los da en canales monetizados.")
     except Fallo as e:
         if e.codigo not in (400, 401, 403):
             raise
@@ -427,7 +428,7 @@ def traer_canal(canal):
     analizar(videos)
     est = c["statistics"]
     try:
-        socio = camino_socio(canal, hoy) if not ingresos else None
+        socio = camino_socio(canal, hoy, videos) if not ingresos else None
     except Fallo:
         socio = None
     return {"id": canal, "creado": inicio, "socio": socio, "nombre": c["snippet"]["title"], "suscriptores": int(est.get("subscriberCount", 0)),
@@ -443,11 +444,15 @@ FUENTES = {"YT_SEARCH": "Búsqueda de YouTube", "RELATED_VIDEO": "Vídeos sugeri
            "YT_PLAYLIST_PAGE": "Páginas de listas", "NOTIFICATION": "Notificaciones", "END_SCREEN": "Pantallas finales",
            "ANNOTATION": "Anotaciones", "CAMPAIGN_CARD": "Tarjetas de campaña", "ADVERTISING": "Publicidad",
            "YT_OTHER_PAGE": "Otras páginas de YouTube", "HASHTAGS": "Hashtags", "SOUND_PAGE": "Páginas de sonidos",
-           "VIDEO_REMIXES": "Remixes", "LIVE_REDIRECT": "Redirección de directos", "PROMOTED": "Promociones"}
+           "VIDEO_REMIXES": "Remixes", "SHORTS_CONTENT_LINKS": "Enlaces desde Shorts", "LIVE_REDIRECT": "Redirección de directos", "PROMOTED": "Promociones"}
 APARATOS = {"MOBILE": "Móvil", "DESKTOP": "Ordenador", "TV": "Televisión", "TABLET": "Tableta",
             "GAME_CONSOLE": "Consola", "UNKNOWN_PLATFORM": "Desconocido"}
 FORMATOS = {"videoondemand": "Vídeos largos", "shorts": "Shorts", "livestream": "Directos", "story": "Historias"}
 GENEROS = {"female": "Mujeres", "male": "Hombres", "user_specified": "Otro"}
+PAISES = {"ES": "España", "MX": "México", "AR": "Argentina", "US": "Estados Unidos", "CO": "Colombia", "PE": "Perú",
+          "CL": "Chile", "VE": "Venezuela", "EC": "Ecuador", "GT": "Guatemala", "CU": "Cuba", "BO": "Bolivia",
+          "DO": "República Dominicana", "HN": "Honduras", "PY": "Paraguay", "SV": "El Salvador", "NI": "Nicaragua",
+          "CR": "Costa Rica", "PA": "Panamá", "UY": "Uruguay", "PR": "Puerto Rico"}  # para la voz; el panel usa los del navegador
 PERIODOS = (7, 28, 90, 365, 0)  # 0 = desde el principio
 analizados = {}
 
@@ -549,6 +554,8 @@ def analisis(c, dias, video=None):
         s = {}
         for f in gente:
             s[f[dim]] = s.get(f[dim], 0) + f["viewerPercentage"]
+        if len(s) < 2:
+            s = {}  # con muy pocos datos YouTube solo enseña un grupo y parecería el 100 %
         r[nombre] = [{"n": nombres.get(k, k.replace("age", "").replace("65-", "65+")), "v": round(x, 1)} for k, x in sorted(s.items())]
 
     dinero_dia = {f["day"]: f["estimatedRevenue"] for f in r.pop("ingresos_dias", [])}
@@ -569,14 +576,15 @@ def analisis(c, dias, video=None):
     return r
 
 
-def camino_socio(canal, hoy):
-    """Horas y vistas de Shorts que cuentan, de forma aproximada, para monetizar."""
-    def por_formato(medida, dias):
-        return {formato(f["creatorContentType"]): f[medida] for f in informe(
-            canal, [medida], (hoy - dt.timedelta(dias)).isoformat(), dimensions="creatorContentType")}
-    h = por_formato("estimatedMinutesWatched", 365)
-    return {"horas": round((h.get("Vídeos largos", 0) + h.get("Directos", 0)) / 60),
-            "shorts": por_formato("views", 90).get("Shorts", 0)}
+def camino_socio(canal, hoy, videos):
+    """Horas y vistas de Shorts que cuentan, de forma aproximada, para monetizar.
+    YouTube no cuenta los vídeos privados, ocultos ni borrados."""
+    def suma(medida, dias, tipo):
+        valen = {v["id"] for v in videos if v["estado"] == "público" and v["tipo"] == tipo}
+        return sum(f[medida] for f in informe(
+            canal, [medida], (hoy - dt.timedelta(dias)).isoformat(), dimensions="video",
+            sort="-" + medida, maxResults=200) if f["video"] in valen)
+    return {"horas": round(suma("estimatedMinutesWatched", 365, "largo") / 60), "shorts": suma("engagedViews", 90, "short")}
 
 
 # ---------------------------------------------------------------- últimas horas
@@ -933,8 +941,8 @@ def resumen_video(v):
         t.append("No hay datos de ingresos ni CPM.")
     c = v["comparativa"]
     if c:
-        t.append("A los %d días va %s: %s vistas frente a %s de tu mediana." % (
-            c["dias"], c["veredicto"], miles(c["vistas"]), miles(c["mediana"])))
+        t.append("%s va %s: %s vistas frente a %s de tu mediana." % (
+            "El primer día" if c["dias"] == 1 else "A los %d días" % c["dias"], c["veredicto"], miles(c["vistas"]), miles(c["mediana"])))
     return " ".join(t + prev + v["consejos"])
 
 
@@ -964,11 +972,18 @@ def respuesta_local(pregunta, e):
         if re.search(patron, q) and e["canales"]:
             uni = " %" if clave == "edades" else " vistas"
             return " ".join("%s, últimos 28 días: %s %s." % (c["nombre"], frase, "; ".join(
-                "%s (%s%s)" % (x["n"], miles(x["v"]), uni) for x in sorted((c.get("origen_28_dias") or {}).get(clave, []), key=lambda x: -x["v"])[:5])
+                "%s (%s%s)" % (PAISES.get(x["n"], x["n"]) if clave == "paises" else x["n"], miles(x["v"]), uni) for x in sorted((c.get("origen_28_dias") or {}).get(clave, []), key=lambda x: -x["v"])[:5])
                 or "(sin datos)") for c in e["canales"]), None
     v = buscar_video(pregunta, e["canales"])
+    if not v and re.search(r"\bultimo (video|short)\b", q):
+        v = max((x for c in e["canales"] for x in c["videos"] if x["estado"] == "público"
+                 and ("short" not in q or x["tipo"] == "short")), key=lambda x: x["fecha"], default=None)
     if v:
         return resumen_video(v), v["id"]
+    if re.search(r"\b(ingresos?|dinero|ganado|gano|monetiza\w*)\b", q) and e["canales"]:
+        return " ".join("%s: %s." % (c["nombre"], "%s euros en total con los vídeos" % coma(sum(x["ingresos"] or 0 for x in c["videos"]), 2)
+                                     if any(x["ingresos"] for x in c["videos"]) else "YouTube no da ingresos, así que parece que aún no está monetizado")
+                        for c in e["canales"]), None
     if not e["canales"]:
         return "Todavía no hay ningún canal conectado.", None
     return " ".join("%s: %s suscriptores y %s vistas en los últimos 28 días con datos." % (

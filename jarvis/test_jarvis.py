@@ -35,6 +35,7 @@ CSV = "date,channel_id,video_id,video_thumbnail_impressions,video_thumbnail_impr
 
 class Google:
     def __init__(self, monetizado=False):
+        self.a_cero = False
         self.monetizado, self.llamadas = monetizado, []
 
     def __call__(self, url, metodo="GET", cabeceras=None, cuerpo=None):
@@ -71,6 +72,8 @@ class Google:
                 {"id": "ev", "summary": "Grabar", "start": {"dateTime": "2026-12-28T10:00:00+01:00"},
                  "end": {"dateTime": "2026-12-28T11:30:00+01:00"}}]} if metodo != "DELETE" else b""
         m, d = q["metrics"].split(","), q.get("dimensions")
+        if "estimatedRevenue" in m and self.a_cero:
+            return {"columnHeaders": [{"name": n} for n in [d] + m], "rows": [[v["id"]] + [0] * len(m) for v in VIDEOS[:4]]}
         if "estimatedRevenue" in m and not self.monetizado:
             raise j.Fallo("Insufficient permission", 403)
         if d == "day":
@@ -142,7 +145,7 @@ class Pruebas(unittest.TestCase):
         self.assertEqual([x["n"] for x in a["fuentes"]], ["Búsqueda de YouTube", "RARA"])
         self.assertEqual(a["edades"], [{"n": "25-34", "v": 90}, {"n": "65+", "v": 10}])
         self.assertEqual((list(a["fallos"]), a["externos"], a["sugeridos"][0]["n"]), (["externos"], [], "Uno"))
-        self.assertEqual(c["socio"], {"horas": 10, "shorts": 600})
+        self.assertEqual(c["socio"], {"horas": 3, "shorts": 0})
         self.assertNotIn("ingresos", a)
         self.assertIn("retencion", j.analisis(c, 0, "n"))
         for malo in ((c, 5), (c, 7, "a;country==ES"), (c, 0, "prog")):
@@ -166,6 +169,25 @@ class Pruebas(unittest.TestCase):
     def test_ingresos(self):
         self.g.monetizado = True
         self.assertEqual(self.videos()["n"]["cpm"], 50)
+
+    def test_sin_monetizar_youtube_responde_ceros(self):
+        self.g.a_cero = True
+        self.assertIsNone(self.videos()["n"]["ingresos"])
+        c = j.estado()["canales"][0]
+        self.assertEqual((c["socio"]["horas"], j.analisis(c, 28)["monetiza"]), (3, False))
+        with mock.patch.object(j, "ruta_claude", return_value=None):
+            self.assertIn("no está monetizado", j.conversar("¿cuánto he ganado?")["respuesta"])
+
+    def test_los_videos_privados_no_cuentan_para_monetizar(self):
+        privado = video("a", 50, "Uno", "private")
+        with mock.patch.dict(globals(), {"VIDEOS": [privado] + VIDEOS[1:]}):
+            self.videos()
+        self.assertEqual(j.estado()["canales"][0]["socio"]["horas"], 2)
+
+    def test_ultimo_video(self):
+        self.videos()
+        with mock.patch.object(j, "ruta_claude", return_value=None):
+            self.assertEqual(j.conversar("¿cómo va el último vídeo?")["video"], "n")
 
     def test_hora_local_del_estreno(self):
         iso = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(1)).isoformat()
