@@ -1903,7 +1903,7 @@ MANIFIESTO = {"name": "Jarvis", "short_name": "Jarvis", "lang": "es", "start_url
               "icons": [{"src": "/icono-%d.png" % n, "sizes": "%dx%d" % (n, n), "type": "image/png"} for n in (192, 512)]}
 
 # En el iPhone guarda lo último que vio, para poder consultarlo con el Mac apagado. El correo nunca se guarda.
-TRABAJADOR = """const C='jarvis-3';
+TRABAJADOR = """const C='jarvis-4';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
