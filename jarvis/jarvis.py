@@ -1607,7 +1607,7 @@ iconos = {}
 
 
 def icono(n):
-    """El icono de la app, dibujado aquí: anillo dorado sobre fondo índigo."""
+    """El icono de la app, dibujado aquí: anillo blanco sobre negro."""
     if n not in iconos:
         def mezcla(a, b, k):
             return [x + (y - x) * max(0, min(1, k)) for x, y in zip(a, b)]
@@ -1617,14 +1617,14 @@ def icono(n):
             for x in range(n):
                 dx, dy = x + .5 - c, y + .5 - c
                 r = math.hypot(dx, dy) / n
-                col = mezcla((74, 90, 178), (13, 16, 38), (x + y) / (2 * n) * 1.25)
-                oro = mezcla((251, 233, 182), (214, 170, 82), y / n)
+                col = mezcla((58, 58, 58), (6, 6, 6), (x + y) / (2 * n) * 1.25)
+                oro = mezcla((255, 255, 255), (205, 205, 205), y / n)
                 borde = 1.2 / n
-                col = mezcla(col, (190, 200, 255), .30 * max(0, 1 - abs(r - .19) / .17))
+                col = mezcla(col, (255, 255, 255), .12 * max(0, 1 - abs(r - .19) / .17))
                 hueco = abs(math.degrees(math.atan2(dy, dx)) - 45) < 24  # el anillo se abre abajo a la derecha
                 if not hueco:
                     col = mezcla(col, oro, (.036 - abs(r - .29)) / borde + .5)
-                col = mezcla(col, (238, 241, 255), (.105 - r) / borde + .5)
+                col = mezcla(col, (255, 255, 255), (.105 - r) / borde + .5)
                 fila += bytes(int(v) for v in col)
             filas.append(bytes(fila))
 
@@ -1636,11 +1636,11 @@ def icono(n):
 
 
 MANIFIESTO = {"name": "Jarvis", "short_name": "Jarvis", "lang": "es", "start_url": "/", "scope": "/", "display": "standalone",
-              "background_color": "#07080d", "theme_color": "#07080d",
+              "background_color": "#000000", "theme_color": "#000000",
               "icons": [{"src": "/icono-%d.png" % n, "sizes": "%dx%d" % (n, n), "type": "image/png"} for n in (192, 512)]}
 
 # En el iPhone guarda lo último que vio, para poder consultarlo con el Mac apagado. El correo nunca se guarda.
-TRABAJADOR = """const C='jarvis-2';
+TRABAJADOR = """const C='jarvis-3';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
