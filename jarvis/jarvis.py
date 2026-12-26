@@ -780,6 +780,10 @@ def leer_areas():
 def quitar_carpeta_youtube():
     """Antes los canales iban juntos en una carpeta «YouTube»; ahora cada uno es un proyecto con su YouTube
     dentro. Lo que hubiera en ella sube un nivel. Si le cambiaste el nombre, es tuya y se queda."""
+    a = leer("areas.json", {"lista": AREAS, "de": {}})
+    if "carpetas" not in a and any(x["id"] == "a-business" for x in a["lista"]):
+        # con las áreas sin tocar, la carpeta se veía pero no estaba escrita: puede tener citas y tareas dentro
+        guardar("areas.json", dict(a, carpetas=[{"id": "c-youtube", "nombre": "YouTube", "padre": "a-business"}]))
     if any(c["id"] == "c-youtube" and c["nombre"] == "YouTube" for c in leer_areas()["carpetas"]):
         guardar("areas-antes.json", leer_areas())
         cambiar_areas("borrar", {"id": "c-youtube"})

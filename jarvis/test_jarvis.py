@@ -545,6 +545,11 @@ class Pruebas(unittest.TestCase):
         j.guardar("areas.json", viejas)
         j.quitar_carpeta_youtube()
         self.assertEqual(len(j.leer_areas()["carpetas"]), 2)
+        (j.CASA / "areas.json").unlink()  # áreas sin tocar: la carpeta no estaba escrita, pero podía tener cosas
+        j.guardar("citas.json", {"s": "c-youtube"})
+        j.guardar("tareas.json", [{"id": "t", "titulo": "X", "area": "c-youtube"}])
+        j.quitar_carpeta_youtube()
+        self.assertEqual((j.leer("citas.json", {}), j.leer("tareas.json", [])[0]["area"], j.leer_areas()["carpetas"]), ({"s": "a-business"}, "a-business", []))
         for f in ("areas.json", "areas-antes.json", "citas.json", "tareas.json"):
             (j.CASA / f).unlink(missing_ok=True)
 
