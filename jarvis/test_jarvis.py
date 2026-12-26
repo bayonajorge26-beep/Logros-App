@@ -357,6 +357,57 @@ class Pruebas(unittest.TestCase):
         self.assertNotIn("Otro día", j.respuesta_local("tareas de hoy", j.estado())[0])
         j.guardar("tareas.json", [])
 
+    def test_secretario(self):
+        for f in ("areas.json", "tareas.json", "proyectos.json", "decisiones.json", "secretario.json", "ajustes.json"):
+            (j.CASA / f).unlink(missing_ok=True)
+        j.guardar("datos.json", {"canales": {}, "calendario": None, "correo": {"mensajes": [{"asunto": "SECRETO"}]}, "actualizado": 1})
+        p = j.cambiar_proyectos("crear", {"nombre": "Tienda"})
+        buena = {"pregunta": "¿Llamar al proveedor?", "porque": "Va tarde", "tarea": "Llamar al proveedor", "proyecto": p, "area": None, "fecha": hace(-2)}
+        respuesta = {"informe": "Todo en orden.", "propuestas": [buena, dict(buena, pregunta="¿Otra?", proyecto="inventado", fecha=hace(30)), {"pregunta": "coja"}, buena]}
+        vistos = []
+
+        def falso(instrucciones, datos, espera=0):
+            vistos.append(datos)
+            if isinstance(respuesta, Exception):
+                raise respuesta
+            return "Aquí va: " + json.dumps(respuesta)
+
+        with mock.patch.object(j, "llamar_claude", falso), mock.patch.object(j, "ruta_claude", lambda: "/claude"), mock.patch.object(j, "DESDE_LAS", 0), mock.patch.object(j, "modelos_locales", lambda: []):
+            self.assertFalse(j.toca_pensar())  # apagado hasta que la persona lo active
+            with self.assertRaises(j.Fallo):
+                j.pensar()
+            j.activar_secretario(True)
+            self.assertTrue(j.toca_pensar())
+            j.pensar()
+            self.assertFalse(j.toca_pensar())
+            self.assertNotIn("SECRETO", json.dumps(vistos))
+            ds = [d for d in j.estado()["decisiones"] if d.get("secretario")]
+            self.assertEqual([(d["proyecto"], d["fecha"]) for d in ds], [(p, hace(-2)), (None, hace(0))])
+            self.assertEqual(j.estado()["secretario"]["informe"], "Todo en orden.")
+            self.assertEqual(leidas(), [])  # proponer no crea nada
+            j.cambiar_decisiones("si", ds[0])
+            j.cambiar_decisiones("no", ds[1])
+            self.assertEqual([(t["titulo"], t["fecha"], t["proyecto"]) for t in leidas()], [("Llamar al proveedor", hace(-2), p)])
+            self.assertEqual([h["respuesta"] for h in j.leer_secretario()["historial"]], ["sí", "no"])
+            # la aplazada sobrevive al siguiente informe; el historial viaja
+            j.pensar()
+            d = next(d for d in j.estado()["decisiones"] if d.get("secretario"))
+            j.cambiar_decisiones("manana", d)
+            j.pensar()
+            self.assertEqual(len(vistos[-1]["historial"]), 2)
+            self.assertIn(d["id"], ["sec-" + x["id"] for x in j.leer_secretario()["propuestas"]])
+            respuesta = j.Fallo("límite")  # un fallo no borra el informe y cuenta para el tope
+            j.pensar()
+            self.assertIn("límite", j.estado()["secretario"]["error"])
+            self.assertEqual(j.estado()["secretario"]["informe"], "Todo en orden.")
+            with self.assertRaises(j.Fallo):
+                j.pensar()
+            self.assertEqual(len(vistos), 4)
+            j.elegir_cerebro("datos")  # con otro cerebro no se manda nada a Claude
+            self.assertFalse(j.secretario_activo())
+        for f in ("secretario.json", "ajustes.json", "tareas.json", "proyectos.json", "decisiones.json"):
+            (j.CASA / f).unlink(missing_ok=True)
+
     def test_inicio_decisiones_y_negocios(self):
         for f in ("areas.json", "tareas.json", "proyectos.json", "decisiones.json"):
             (j.CASA / f).unlink(missing_ok=True)

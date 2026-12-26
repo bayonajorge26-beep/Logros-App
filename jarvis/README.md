@@ -66,6 +66,7 @@ Inicia sesión con tu cuenta de Claude, no con una clave de API. Cada pregunta g
 - **Inicio:** tres cosas y nada más.
   - **Tu día en 30 segundos:** lo que va bien, lo que va mal y lo que toca hoy.
   - **Decisiones pendientes:** las que apuntas tú y las que Jarvis detecta con reglas fijas, sin IA: un CTR o una retención por debajo de lo normal en vídeos del último mes, un canal sin nada programado o una tarea con tres días de retraso. **Sí** crea la tarea para hoy, **No** la quita y **Mañana** la vuelve a enseñar al día siguiente.
+  - **Tu secretario** (dentro de «Tu día»): cada mañana, desde las 7 y con el Mac encendido, Claude lee los datos del panel y deja un informe corto y hasta tres propuestas, que salen en Decisiones pendientes con su motivo. Está apagado hasta que lo actives en **Conexiones**. Solo un **Sí** crea la tarea, y aprende de lo que aceptas y rechazas. Gasta de los límites de tu plan de Claude, con un tope de cuatro informes al día.
   - **Estado de tus negocios:** tus canales y los proyectos de Business con su cifra, su cambio y el siguiente paso. Los canales comparan los últimos 28 días con los 28 anteriores: va bien desde +10 % y necesita atención desde −15 %.
 - **Hoy:** el plan del día por franjas, tus tres prioridades, el próximo estreno y lo que necesita de ti. Tus proyectos, el correo, la lista sin fecha y los accesos están en **Mostrar más**.
 - **Vacía la cabeza** (en Tareas): escribe o dicta una cosa por línea («gimnasio cada lunes y viernes a las 7») y **Ordenar** las convierte en tareas con su día y su hora. Con `#gym` o `#estudios` van a esa área. No usa IA. «A las 7», sin más, se entiende de la tarde.
@@ -96,7 +97,7 @@ Lo que las APIs de Google no dan y solo está en YouTube Studio: el tiempo real 
 - **YouTube:** solo lectura, salvo que pulses **Conexiones → Permitir programar vídeos**. Con ese permiso, Jarvis solo pone o cambia la fecha de estreno de vídeos privados que ya has subido, y siempre después de que pulses **Programar**. El permiso de Google (`youtube.force-ssl`) es más amplio: también permitiría editar y borrar, pero Jarvis no lo usa para eso.
 - **Programar vídeos:** desde la ficha del vídeo, desde un día del calendario o pidiéndoselo a Jarvis. YouTube no deja programar un vídeo que ya fue público. Lo que marcaste en YouTube sobre contenido hecho con IA se conserva, salvo que elijas cambiarlo al programar. Subir archivos no está incluido.
 
-Los permisos y datos se guardan en `~/.jarvis`. Si eliges Claude como cerebro, los datos del panel, incluidos los títulos del calendario y las tareas, se envían a Claude en cada pregunta. El correo solo se envía si preguntas por él.
+Los permisos y datos se guardan en `~/.jarvis`. Si eliges Claude como cerebro, los datos del panel, incluidos los títulos del calendario y las tareas, se envían a Claude en cada pregunta. El correo solo se envía si preguntas por él. El secretario envía esos mismos datos cada mañana, sin el correo.
 
 ## Desinstalar
 
