@@ -890,6 +890,7 @@ def cambiar_areas(que, datos):
             if esta.get("padre"):
                 for f in ("tareas.json", "enlaces.json"):
                     guardar(f, [dict(x, area=nuevo) if x.get("area") == clave else x for x in leer(f, [])])
+                guardar("citas.json", {k: nuevo if v == clave else v for k, v in leer("citas.json", {}).items()})
         guardar("areas.json", {"lista": lista, "carpetas": carpetas, "de": de})
 
 

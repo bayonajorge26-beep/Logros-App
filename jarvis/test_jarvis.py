@@ -529,6 +529,12 @@ class Pruebas(unittest.TestCase):
         self.assertEqual(ver(), [(None, "a-estudios")] * 2)
         with self.assertRaises(j.Fallo):
             j.colocar_cita("s", "no-existe")
+        # al quitar una carpeta, sus citas suben con lo demás
+        j.cambiar_areas("crear", {"nombre": "Inglés", "padre": "a-estudios"})
+        carpeta = next(c["id"] for c in j.leer_areas()["carpetas"] if c["nombre"] == "Inglés")
+        j.colocar_cita("s", carpeta)
+        j.cambiar_areas("borrar", {"id": carpeta})
+        self.assertEqual(ver(), [(None, "a-estudios")] * 2)
         a = j.preparar({"tipo": "crear_evento", "titulo": "Clase", "inicio": "2026-12-28T12:00", "area": "a-estudios"})
         self.assertIn("en el calendario de Estudios", a["texto"])
         with mock.patch.object(j, "google", lambda *x, **k: {"id": "nueva"}), \
