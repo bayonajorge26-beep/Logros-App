@@ -62,6 +62,7 @@ Inicia sesión con tu cuenta de Claude, no con una clave de API. Cada pregunta g
 
 ## Qué hay en la pantalla
 
+- **Menú lateral:** todo ordenado por categorías: **Día a día**, **Mis áreas** y **Sistema**. Cada área es una carpeta que se abre y puede tener carpetas dentro de otras, hasta seis niveles. Los canales empiezan juntos en **Business → YouTube** y al abrirlos salen sus apartados. El **+** junto a un área o carpeta crea otra dentro; **Está en** mueve un proyecto o una carpeta. Al quitar una carpeta, lo de dentro sube a la de arriba y no se borra. En el iPhone es el botón **Menú**.
 - **Inicio:** solo la fecha con lo siguiente del día, tres prioridades y tus áreas: Business, Estudios, Personal, Finanzas y Gym, más las que crees. Cada proyecto, tarea y acceso vive en una, y el área de un proyecto se cambia en su página. Finanzas y Gym aún no tienen sus apartados propios.
 - **Hoy:** el plan del día por franjas, el próximo estreno y lo que necesita de ti. Tus proyectos, el correo, la lista sin fecha y los accesos están en **Mostrar más**.
 - **Vacía la cabeza** (en Tareas): escribe o dicta una cosa por línea («gimnasio cada lunes y viernes a las 7») y **Ordenar** las convierte en tareas con su día y su hora. Con `#gym` o `#estudios` van a esa área. No usa IA. «A las 7», sin más, se entiende de la tarde.
@@ -116,4 +117,4 @@ Jarvis tiene un diseño propio para el teléfono y se añade a la pantalla de in
 2. En Jarvis, en el Mac: **Conexiones → Jarvis en el iPhone → Activar**. La primera vez, Tailscale pide permiso en su web.
 3. Apunta con la cámara del iPhone al código QR, ábrelo en Safari y pulsa **Compartir → Añadir a pantalla de inicio**.
 
-Solo entra la cuenta de Tailscale con la que se activó. Conectar cuentas de Google se hace siempre en el Mac. El Mac tiene que estar encendido y despierto; si no lo está, el iPhone enseña lo último que cargó. Esa copia no incluye el correo y se borra desde el iPhone, en **Más → Conexiones → Borrar la copia de este iPhone**; **Desactivar** no la borra. Al activarlo, Jarvis arranca solo al iniciar sesión en el Mac (`~/Library/LaunchAgents/local.jarvis.plist`); **Desactivar** quita las dos cosas.
+Solo entra la cuenta de Tailscale con la que se activó. Conectar cuentas de Google se hace siempre en el Mac. El Mac tiene que estar encendido y despierto; si no lo está, el iPhone enseña lo último que cargó. Esa copia no incluye el correo y se borra desde el iPhone, en **Menú → Conexiones → Borrar la copia de este iPhone**; **Desactivar** no la borra. Al activarlo, Jarvis arranca solo al iniciar sesión en el Mac (`~/Library/LaunchAgents/local.jarvis.plist`); **Desactivar** quita las dos cosas.

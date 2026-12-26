@@ -141,6 +141,11 @@ class Pruebas(unittest.TestCase):
         self.assertEqual([p["medio"] for p in n["prevision"]], [140, 600])
         # el informe rehecho sustituye al viejo: 300 al 2 % y 100 al 10 %
         self.assertEqual((n["impresiones"], n["ctr"]), (400, 4.0))
+        # una impresión con dos clics (CTR 2) no cambia la escala del resto
+        dias = j.leer("alcance-C.json", {})
+        j.guardar("alcance-C.json", dict(dias, x={"creado": "", "videos": {"raro": [1, 2]}}))
+        self.assertIn((400, 4.0), j.alcance_diario("C").values())
+        j.guardar("alcance-C.json", dias)
         self.assertIsNone(n["cpm"])
         self.assertEqual(v["prog"]["estado"], "programado")
         self.assertEqual(v["prog"]["prevision"][0]["medio"], 700)
@@ -351,6 +356,34 @@ class Pruebas(unittest.TestCase):
         j.cambiar_tareas("crear", {"titulo": "Otro día", "cada": otro})
         self.assertNotIn("Otro día", j.respuesta_local("tareas de hoy", j.estado())[0])
         j.guardar("tareas.json", [])
+
+    def test_carpetas(self):
+        for f in ("areas.json", "tareas.json", "enlaces.json", "proyectos.json"):
+            (j.CASA / f).unlink(missing_ok=True)
+        carpeta = lambda n: next((c for c in j.estado()["carpetas"] if c["nombre"] == n), None)
+        ruta = lambda n: j.camino(carpeta(n)["id"], j.leer_areas())
+        p = j.cambiar_proyectos("crear", {"nombre": "Curso"})
+        j.cambiar_areas("crear", {"nombre": "Inglés", "padre": "a-estudios"})
+        j.cambiar_areas("crear", {"nombre": "Temas", "padre": carpeta("Inglés")["id"]})
+        ingles, temas = carpeta("Inglés")["id"], carpeta("Temas")["id"]
+        self.assertEqual(ruta("Temas"), ["a-estudios", ingles, temas])
+        j.cambiar_areas("asignar", {"proyecto": p, "area": temas})
+        j.cambiar_tareas("crear", {"titulo": "Repasar", "area": ingles})
+        j.cambiar_tareas("crear", {"titulo": "Unidad 1", "proyecto": p})
+        self.assertEqual([(t["sitio"], t["area"]) for t in leidas()], [(ingles, "a-estudios"), (temas, "a-estudios")])
+        for mal in [("mover", {"id": ingles, "padre": temas}), ("crear", {"nombre": "ingles", "padre": "a-estudios"}),
+                    ("crear", {"nombre": "X", "padre": "c-nada"}), ("mover", {"id": "a-gym", "padre": ingles})]:
+            with self.assertRaises(j.Fallo):
+                j.cambiar_areas(*mal)
+        j.cambiar_areas("mover", {"id": temas, "padre": "a-personal"})
+        self.assertEqual(j.estado()["proyectos"][0]["area"], "a-personal")
+        j.cambiar_areas("mover", {"id": temas, "padre": ingles})
+        j.cambiar_areas("borrar", {"id": ingles})  # lo de dentro sube un nivel
+        self.assertEqual((ruta("Temas"), leidas()[0]["sitio"]), (["a-estudios", temas], "a-estudios"))
+        j.cambiar_areas("borrar", {"id": "a-estudios"})
+        self.assertEqual((ruta("Temas"), j.estado()["proyectos"][0]["sitio"]), (["a-business", temas], temas))
+        for f in ("areas.json", "tareas.json", "proyectos.json"):
+            (j.CASA / f).unlink(missing_ok=True)
 
     def test_areas(self):
         for f in ("areas.json", "tareas.json", "enlaces.json", "proyectos.json"):

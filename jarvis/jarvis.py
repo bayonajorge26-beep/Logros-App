@@ -268,7 +268,8 @@ def lista_videos(canal, lista):
 
 
 def leer_alcance(filas_csv):
-    """CSV del informe de alcance -> {video: [impresiones, suma de ctr*impresiones]}"""
+    """CSV del informe de alcance -> {video: [impresiones, clics]}. El CTR viene como
+    fracción (0,04) y puede pasar de 1: una impresión con dos clics es 2."""
     total = {}
     for f in csv.DictReader(io.StringIO(filas_csv)):
         imp = float(f.get("video_thumbnail_impressions") or 0)
@@ -305,29 +306,23 @@ def alcance(canal):
         texto = pedir(i["downloadUrl"], cabeceras={"Authorization": "Bearer " + acceso(canal)})
         dias[dia] = {"creado": i["createTime"], "videos": leer_alcance(texto.decode("utf-8"))}
     guardar(archivo, dias)
-    suma, escala = {}, escala_ctr(dias)
+    suma = {}
     for d in dias.values():
         for vid, (imp, pond) in d["videos"].items():
             t = suma.setdefault(vid, [0, 0])
             t[0] += imp
             t[1] += pond
-    return ({v: {"impresiones": int(i), "ctr": round(p / i * escala, 2) if i else None}
+    return ({v: {"impresiones": int(i), "ctr": round(p / i * 100, 2) if i else None}
              for v, (i, p) in suma.items()}, min(dias) if dias else None)
-
-
-def escala_ctr(dias):
-    """El CTR puede venir como fracción (0,04) o como porcentaje (4)."""
-    return 1 if any(i and p / i > 1 for d in dias.values() for i, p in d["videos"].values()) else 100
 
 
 def alcance_diario(canal, video=None):
     """{día: (impresiones, ctr)} con lo ya descargado."""
     dias, salida = leer("alcance-%s.json" % canal, {}), {}
-    escala = escala_ctr(dias)
     for dia, d in dias.items():
         x = [p for k, p in d["videos"].items() if video in (None, k)]
         imp = sum(i for i, _ in x)
-        salida[dia] = (int(imp), round(sum(p for _, p in x) / imp * escala, 2) if imp else None)
+        salida[dia] = (int(imp), round(sum(p for _, p in x) / imp * 100, 2) if imp else None)
     return salida
 
 
@@ -422,7 +417,7 @@ def traer_canal(canal):
     imp, desde = {}, None
     try:
         imp, desde = alcance(canal)
-        if not imp:
+        if not desde:
             avisos.append("Impresiones y CTR en preparación: Google tarda uno o dos días en dar el primer informe.")
     except Fallo as e:
         avisos.append("Impresiones y CTR no disponibles: %s" % e)
@@ -768,54 +763,108 @@ AREAS = [{"id": "a-business", "nombre": "Business"}, {"id": "a-estudios", "nombr
 
 
 def leer_areas():
-    """"lista" son las áreas y "de" dice en cuál está cada proyecto o canal."""
-    return leer("areas.json", {"lista": AREAS, "de": {}})
+    """"lista" son las áreas; "carpetas", lo que cuelga de ellas, cada una con su "padre" (un área u otra
+    carpeta); "de" dice en qué área o carpeta está cada proyecto o canal."""
+    a = leer("areas.json", {"lista": AREAS, "de": {}})
+    if "carpetas" not in a:  # los canales empiezan juntos en Business
+        a = dict(a, carpetas=[{"id": "c-youtube", "nombre": "YouTube", "padre": "a-business"}]
+                 if any(x["id"] == "a-business" for x in a["lista"]) else [])
+    return a
 
 
-def area_de(cosa, areas):
-    """Un proyecto sin colocar va a Business; una tarea o un enlace heredan el área de su proyecto."""
+def camino(clave, areas):
+    """Del área a la carpeta, en orden. Vacío si no existe."""
+    carpetas, ruta = {c["id"]: c for c in areas["carpetas"]}, []
+    while clave in carpetas and clave not in ruta:
+        ruta.insert(0, clave)
+        clave = carpetas[clave]["padre"]
+    return [clave] + ruta if any(a["id"] == clave for a in areas["lista"]) else []
+
+
+def area_inicial(areas):
     ids = [a["id"] for a in areas["lista"]]
+    return "a-business" if "a-business" in ids else ids[0]
+
+
+def sitio_de(cosa, areas):
+    """Un canal sin colocar va a YouTube y un proyecto, a Business; una tarea o un enlace, donde su proyecto."""
     if "proyecto" in cosa and not cosa["proyecto"]:
-        return cosa.get("area") if cosa.get("area") in ids else None
-    a = areas["de"].get(cosa.get("proyecto") or cosa.get("id"))
-    return a if a in ids else "a-business" if "a-business" in ids else ids[0]
+        return cosa.get("area") if camino(cosa.get("area"), areas) else None
+    clave = cosa.get("proyecto") or cosa.get("id")
+    s = areas["de"].get(clave)
+    if camino(s, areas):
+        return s
+    return "c-youtube" if not str(clave).startswith("p-") and camino("c-youtube", areas) else area_inicial(areas)
 
 
 def con_area(cosas, areas):
-    return [dict(x, area=area_de(x, areas)) for x in cosas]
+    """"sitio" es la carpeta (o el área) exacta y "area", el área de la que cuelga."""
+    sitios = [sitio_de(x, areas) for x in cosas]
+    return [dict(x, sitio=s, area=camino(s, areas)[0] if s else None) for x, s in zip(cosas, sitios)]
 
 
 def nombre_area(clave):
-    return next((a["nombre"] for a in leer_areas()["lista"] if a["id"] == clave), None)
+    areas = leer_areas()
+    return next((a["nombre"] for a in areas["lista"] + areas["carpetas"] if a["id"] == clave), None)
 
 
 def cambiar_areas(que, datos):
     with cerrojo:
         areas = leer_areas()
-        ids = [a["id"] for a in areas["lista"]]
-        if que == "crear":
-            nombre = str(datos.get("nombre", "")).strip()[:40]
+        lista, carpetas, de = [dict(a) for a in areas["lista"]], [dict(c) for c in areas["carpetas"]], dict(areas["de"])
+        clave, padre, nombre = datos.get("id"), datos.get("padre"), str(datos.get("nombre", "")).strip()[:40]
+        esta = next((x for x in lista + carpetas if x["id"] == clave), None)
+        if que in ("crear", "renombrar"):
+            if que == "renombrar" and not esta:
+                raise Fallo("Esa carpeta ya no existe.")
             if not nombre:
-                raise Fallo("Ponle un nombre al área.")
-            if llano(nombre) in [llano(a["nombre"]) for a in areas["lista"]]:
-                raise Fallo("Ya tienes un área con ese nombre.")
-            areas = dict(areas, lista=areas["lista"] + [{"id": "a-" + secrets.token_urlsafe(6), "nombre": nombre}])
+                raise Fallo("Ponle un nombre.")
+            if que == "renombrar":
+                padre = esta.get("padre")
+            if padre and not camino(padre, areas):
+                raise Fallo("Esa carpeta ya no existe.")
+            if any(llano(nombre) == llano(x["nombre"]) and x["id"] != clave for x in (
+                    [c for c in carpetas if c["padre"] == padre] if padre else lista)):
+                raise Fallo("Ya hay una con ese nombre ahí.")
+            if que == "renombrar":
+                esta["nombre"] = nombre
+            elif padre:
+                if len(camino(padre, areas)) >= 6:
+                    raise Fallo("Son demasiados niveles: crea la carpeta más arriba.")
+                carpetas.append({"id": "c-" + secrets.token_urlsafe(6), "nombre": nombre, "padre": padre})
+            else:
+                lista.append({"id": "a-" + secrets.token_urlsafe(6), "nombre": nombre})
         elif que == "asignar":
-            if datos.get("area") not in ids or not nombre_proyecto(datos.get("proyecto")):
-                raise Fallo("No encuentro esa área o ese proyecto.")
-            areas = dict(areas, de=dict(areas["de"], **{datos["proyecto"]: datos["area"]}))
-        elif que == "borrar":
-            if len(ids) < 2:
+            if not camino(datos.get("area"), areas) or not nombre_proyecto(datos.get("proyecto")):
+                raise Fallo("No encuentro esa carpeta o ese proyecto.")
+            de[datos["proyecto"]] = datos["area"]
+        elif que == "mover":
+            if not esta or "padre" not in esta or not camino(padre, areas) or clave in camino(padre, areas):
+                raise Fallo("Esa carpeta no se puede mover ahí.")
+            esta["padre"] = padre
+            if max(len(camino(c["id"], dict(areas, carpetas=carpetas))) for c in carpetas) > 6:
+                raise Fallo("Son demasiados niveles: muévela más arriba.")
+        elif que == "borrar" and esta:
+            if "padre" not in esta and len(lista) < 2:
                 raise Fallo("Tiene que quedar al menos un área.")
-            areas = dict(areas, lista=[a for a in areas["lista"] if a["id"] != datos.get("id")])
-        guardar("areas.json", areas)
+            # nada de lo que hay dentro se borra: sube a la carpeta de arriba o pasa a otra área
+            lista, carpetas = [a for a in lista if a["id"] != clave], [c for c in carpetas if c["id"] != clave]
+            nuevo = esta.get("padre") or area_inicial({"lista": lista})
+            for c in carpetas:
+                if c["padre"] == clave:
+                    c["padre"] = nuevo
+            de = {k: nuevo if v == clave else v for k, v in de.items()}
+            if esta.get("padre"):
+                for f in ("tareas.json", "enlaces.json"):
+                    guardar(f, [dict(x, area=nuevo) if x.get("area") == clave else x for x in leer(f, [])])
+        guardar("areas.json", {"lista": lista, "carpetas": carpetas, "de": de})
 
 
 def estado():
     areas = leer_areas()
     d = leer("datos.json", {"canales": {}, "calendario": None})
     return {"canales": con_area([dict(c, reciente=recientes(c)) for c in d.get("canales", {}).values()], areas), "calendario": d.get("calendario"),
-            "correo": d.get("correo"), "enlaces": con_area(leer("enlaces.json", []), areas), "areas": areas["lista"], "persona": nombre_persona(), "errores": d.get("errores", {}), "actualizado": d.get("actualizado"),
+            "correo": d.get("correo"), "enlaces": con_area(leer("enlaces.json", []), areas), "areas": areas["lista"], "carpetas": areas["carpetas"], "persona": nombre_persona(), "errores": d.get("errores", {}), "actualizado": d.get("actualizado"),
             "actualizando": cerrojo_refresco.locked(), "tareas": con_area(tareas_de_hoy(), areas),
             "proyectos": con_area(leer("proyectos.json", []), areas),
             "cuentas": [{"id": k, "tipo": v["tipo"], "nombre": v["nombre"]} for k, v in leer("cuentas.json", {}).items()],
@@ -1043,7 +1092,8 @@ def interpretar(linea, hoy=None):
 
 def apuntar(texto):
     """Una tarea por línea. Devuelve lo entendido, para que la persona lo compruebe."""
-    hechas, areas = [], leer_areas()["lista"]
+    todas = leer_areas()
+    hechas, areas = [], todas["lista"] + todas["carpetas"]
     for x in [x for x in texto.splitlines() if x.strip()][:30]:
         # «#gym» la manda a esa área
         m = re.search(r"#(\w+)", x)
@@ -1348,7 +1398,7 @@ def contexto(e, pregunta=""):
                                          fecha=hora_local(v["fecha"])) for v in c["videos"]]}
                         for c in e["canales"]],
             "calendario": e["calendario"] and {k: v for k, v in e["calendario"].items() if k != "todos"},
-            "areas": e["areas"], "tareas": e["tareas"], "proyectos": e["proyectos"]}
+            "areas": e["areas"], "carpetas": e["carpetas"], "tareas": e["tareas"], "proyectos": e["proyectos"]}
 
 
 PIDE_CAMBIO = re.compile(
