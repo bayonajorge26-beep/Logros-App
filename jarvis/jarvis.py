@@ -773,10 +773,15 @@ def leer_areas():
     """"lista" son las áreas; "carpetas", lo que cuelga de ellas, cada una con su "padre" (un área u otra
     carpeta); "de" dice en qué área o carpeta está cada proyecto o canal."""
     a = leer("areas.json", {"lista": AREAS, "de": {}})
-    if "carpetas" not in a:  # los canales empiezan juntos en Business
-        a = dict(a, carpetas=[{"id": "c-youtube", "nombre": "YouTube", "padre": "a-business"}]
-                 if any(x["id"] == "a-business" for x in a["lista"]) else [])
-    return a
+    return a if "carpetas" in a else dict(a, carpetas=[])
+
+
+def quitar_carpeta_youtube():
+    """Antes los canales iban juntos en una carpeta «YouTube»; ahora cada uno es un proyecto con su YouTube
+    dentro. Lo que hubiera en ella sube un nivel. Si le cambiaste el nombre, es tuya y se queda."""
+    if any(c["id"] == "c-youtube" and c["nombre"] == "YouTube" for c in leer_areas()["carpetas"]):
+        guardar("areas-antes.json", leer_areas())
+        cambiar_areas("borrar", {"id": "c-youtube"})
 
 
 def camino(clave, areas):
@@ -794,14 +799,14 @@ def area_inicial(areas):
 
 
 def sitio_de(cosa, areas):
-    """Un canal sin colocar va a YouTube y un proyecto, a Business; una tarea o un enlace, donde su proyecto."""
+    """Un canal o un proyecto sin colocar va a Business; una tarea o un enlace, donde su proyecto."""
     if "proyecto" in cosa and not cosa["proyecto"]:
         return cosa.get("area") if camino(cosa.get("area"), areas) else None
     clave = cosa.get("proyecto") or cosa.get("id")
     s = areas["de"].get(clave)
     if camino(s, areas):
         return s
-    return "c-youtube" if not str(clave).startswith("p-") and camino("c-youtube", areas) else area_inicial(areas)
+    return area_inicial(areas)
 
 
 def con_area(cosas, areas):
@@ -2716,6 +2721,7 @@ class Manejador(BaseHTTPRequestHandler):
 def main():
     CASA.mkdir(mode=0o700, parents=True, exist_ok=True)
     servidor = ThreadingHTTPServer(("127.0.0.1", PUERTO), Manejador)
+    quitar_carpeta_youtube()
     en_segundo_plano(bucle)
     en_segundo_plano(bucle_subidas)
     print("Alfred en " + ORIGEN)

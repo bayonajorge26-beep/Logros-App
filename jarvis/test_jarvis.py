@@ -527,6 +527,27 @@ class Pruebas(unittest.TestCase):
         for f in ("areas.json", "tareas.json", "proyectos.json"):
             (j.CASA / f).unlink(missing_ok=True)
 
+    def test_sin_carpeta_youtube(self):
+        """La carpeta «YouTube» desaparece una vez y lo que tenía dentro sube, sin perder nada."""
+        viejas = {"lista": j.AREAS, "de": {"C": "c-youtube", "p-1": "c-mia"}, "carpetas": [
+            {"id": "c-youtube", "nombre": "YouTube", "padre": "a-business"},
+            {"id": "c-mia", "nombre": "Mía", "padre": "c-youtube"}]}
+        j.guardar("areas.json", viejas)
+        j.guardar("citas.json", {"s": "c-youtube"})
+        j.guardar("tareas.json", [{"id": "t", "titulo": "X", "area": "c-youtube"}])
+        j.quitar_carpeta_youtube()
+        a = j.leer_areas()
+        self.assertEqual(a["carpetas"], [{"id": "c-mia", "nombre": "Mía", "padre": "a-business"}])
+        self.assertEqual(a["de"], {"C": "a-business", "p-1": "c-mia"})
+        self.assertEqual((j.leer("citas.json", {}), j.leer("tareas.json", [])[0]["area"]), ({"s": "a-business"}, "a-business"))
+        self.assertEqual(j.leer("areas-antes.json", {})["de"], viejas["de"])
+        viejas["carpetas"][0]["nombre"] = "Mis canales"  # si la renombró, se respeta
+        j.guardar("areas.json", viejas)
+        j.quitar_carpeta_youtube()
+        self.assertEqual(len(j.leer_areas()["carpetas"]), 2)
+        for f in ("areas.json", "areas-antes.json", "citas.json", "tareas.json"):
+            (j.CASA / f).unlink(missing_ok=True)
+
     def test_areas(self):
         for f in ("areas.json", "tareas.json", "enlaces.json", "proyectos.json"):
             (j.CASA / f).unlink(missing_ok=True)

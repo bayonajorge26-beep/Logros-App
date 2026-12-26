@@ -62,7 +62,7 @@ Inicia sesión con tu cuenta de Claude, no con una clave de API. Cada pregunta g
 
 ## Qué hay en la pantalla
 
-- **Menú lateral:** todo ordenado por categorías: **Día a día**, **Mis áreas** y **Sistema**. Cada área es una carpeta que se abre y puede tener carpetas dentro de otras, hasta seis niveles. Los canales empiezan juntos en **Business → YouTube** y al abrirlos salen sus apartados. El **+** junto a un área o carpeta crea otra dentro; **Está en** mueve un proyecto o una carpeta. Al quitar una carpeta, lo de dentro sube a la de arriba y no se borra. En el iPhone es el botón **Menú**.
+- **Menú lateral:** todo ordenado por categorías: **Día a día**, **Mis áreas** y **Sistema**. Cada área es una carpeta que se abre y puede tener carpetas dentro de otras, hasta seis niveles. Cada canal es un proyecto dentro de **Business**, y al abrirlo salen su YouTube, su calendario y sus tareas. El **+** junto a un área o carpeta crea otra dentro; **Está en** mueve un proyecto o una carpeta. Al quitar una carpeta, lo de dentro sube a la de arriba y no se borra. En el iPhone es el botón **Menú**.
 - **Inicio:** tres cosas y nada más.
   - **Tu día en 30 segundos:** lo que va bien, lo que va mal y lo que toca hoy.
   - **Decisiones pendientes:** las que apuntas tú y las que Alfred detecta con reglas fijas, sin IA: un CTR o una retención por debajo de lo normal en vídeos del último mes, un canal sin nada programado o una tarea con tres días de retraso. **Sí** crea la tarea para hoy, **No** la quita y **Mañana** la vuelve a enseñar al día siguiente.
