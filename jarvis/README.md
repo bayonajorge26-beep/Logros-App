@@ -90,10 +90,11 @@ Lo que las APIs de Google no dan y solo está en YouTube Studio: el tiempo real 
 - **Retraso:** YouTube Analytics va unos dos días por detrás; las vistas totales son más recientes.
 - **Previsión:** aplica la evolución de tus vídeos públicos del mismo formato. Con menos de 3 comparables no da ninguna.
 - **Calendario:** los cambios que pides a Jarvis los confirmas con un botón. De Google se leen este mes y los tres siguientes.
+- **Calendarios separados:** cada área, carpeta y proyecto tiene el suyo; el de un área incluye lo que cuelga de ella. «Todo junto» los enseña a la vez y avisa si dos cosas con hora coinciden. Es un reparto de Jarvis (`~/.jarvis/citas.json`): en Google Calendar las citas siguen en tu calendario de siempre.
 - **Correo:** solo lectura. Jarvis ve remitente, asunto y las primeras palabras; no puede enviar, borrar ni marcar nada.
 - **Voz:** Chrome envía el audio a Google para transcribirlo mientras «Escuchar» está activo o estás dictando.
 - **YouTube:** solo lectura, salvo que pulses **Conexiones → Permitir programar vídeos**. Con ese permiso, Jarvis solo pone o cambia la fecha de estreno de vídeos privados que ya has subido, y siempre después de que pulses **Programar**. El permiso de Google (`youtube.force-ssl`) es más amplio: también permitiría editar y borrar, pero Jarvis no lo usa para eso.
-- **Programar vídeos:** desde la ficha del vídeo, desde un día del calendario o pidiéndoselo a Jarvis. YouTube no deja programar un vídeo que ya fue público. Hay que decir cada vez si lleva contenido realista hecho con IA, porque YouTube no deja leer lo que marcaste antes. Subir archivos no está incluido.
+- **Programar vídeos:** desde la ficha del vídeo, desde un día del calendario o pidiéndoselo a Jarvis. YouTube no deja programar un vídeo que ya fue público. Lo que marcaste en YouTube sobre contenido hecho con IA se conserva, salvo que elijas cambiarlo al programar. Subir archivos no está incluido.
 
 Los permisos y datos se guardan en `~/.jarvis`. Si eliges Claude como cerebro, los datos del panel, incluidos los títulos del calendario y las tareas, se envían a Claude en cada pregunta. El correo solo se envía si preguntas por él.
 

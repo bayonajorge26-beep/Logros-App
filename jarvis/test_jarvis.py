@@ -516,6 +516,26 @@ class Pruebas(unittest.TestCase):
         self.assertEqual((j.CASA / "cuentas.json").stat().st_mode & 0o777, 0o600)
 
 
+    def test_calendarios_separados(self):
+        p = j.cambiar_proyectos("crear", {"nombre": "Tienda"})
+        cita = {"id": "s_1", "serie": "s", "titulo": "Reunión", "inicio": "2026-12-28T10:00:00+01:00",
+                "fin": "2026-12-28T11:00:00+01:00", "todo_el_dia": False, "invitados": 0}
+        j.guardar("datos.json", {"canales": {}, "calendario": {"zona": "Europe/Madrid", "eventos": [cita], "todos": [cita, dict(cita, id="s_2")]}})
+        ver = lambda: [(x["proyecto"], x["sitio"]) for x in j.estado()["calendario"]["todos"]]
+        self.assertEqual(ver(), [(None, None)] * 2)
+        j.colocar_cita("s", p)  # toda la serie se mueve junta
+        self.assertEqual([x[0] for x in ver()], [p, p])
+        j.colocar_cita("s", "a-estudios")
+        self.assertEqual(ver(), [(None, "a-estudios")] * 2)
+        with self.assertRaises(j.Fallo):
+            j.colocar_cita("s", "no-existe")
+        a = j.preparar({"tipo": "crear_evento", "titulo": "Clase", "inicio": "2026-12-28T12:00", "area": "a-estudios"})
+        self.assertIn("en el calendario de Estudios", a["texto"])
+        with mock.patch.object(j, "google", lambda *x, **k: {"id": "nueva"}), \
+                mock.patch.object(j, "traer_calendario", lambda: {"zona": "Europe/Madrid", "eventos": [], "todos": []}):
+            j.ejecutar(a["id"])
+        self.assertEqual(j.leer("citas.json", {}), {"s": "a-estudios", "nueva": "a-estudios"})
+
     def test_programar_video(self):
         j.guardar("datos.json", {"canales": {"C": {"id": "C", "nombre": "Canal", "videos": [
             {"id": "p", "titulo": "Nuevo", "estado": "privado", "fecha": "2026-01-01T00:00:00Z"},
@@ -543,9 +563,9 @@ class Pruebas(unittest.TestCase):
             a = j.preparar(pide)
             self.assertEqual(a["pide"], "sintetico")
             self.assertEqual(enviado, [])
-            with self.assertRaises(j.Fallo):  # sin contestar lo de la IA no se programa
-                j.ejecutar(a["id"])
             j.ejecutar(a["id"], False)
+            j.ejecutar(j.preparar(pide)["id"])
+            self.assertNotIn("containsSyntheticMedia", enviado.pop()["status"])  # se queda como estaba
             st = enviado[0]["status"]
             self.assertEqual((st["privacyStatus"], st["embeddable"], st["publicStatsViewable"], st["containsSyntheticMedia"]),
                              ("private", True, False, False))
