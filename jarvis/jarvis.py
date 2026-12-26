@@ -1918,12 +1918,16 @@ if (mini) {
   w.addSpacer(chico ? 6 : 8);
   if (!d) txt(w, 'Abre Alfred en el Mac para que me deje los datos.', 12, gris, false, 4);
   else {
-    let hueco = chico ? 1 : grande ? 4 : 2;
-    const bloque = (t, f) => { if (hueco-- <= 0) return; txt(w, t, 11, gris); w.addSpacer(2); f(); w.addSpacer(chico ? 4 : 7); };
-    if (d.tareas && deHoy) bloque(d.cuantas ? 'Pendiente hoy: ' + d.cuantas : 'Hoy', () => { if (!tareas.length) txt(w, 'Día libre', 15, blanco, true); for (const t of tareas.slice(0, chico ? 3 : grande ? 5 : d.estreno || d.decision || d.canales ? 2 : 4)) txt(w, (t.h ? t.h + '  ' : '') + t.t, 13, blanco, false, 1); });
-    if (d.decision && d.decision.n) bloque(d.decision.n === 1 ? '1 decisión' : d.decision.n + ' decisiones', () => txt(w, d.decision.t, 13, blanco, false, 2));
-    if (d.estreno) bloque('Estreno', () => { txt(w, cuando(d.estreno.f), chico ? 17 : 15, blanco, true); txt(w, d.estreno.t, 12, blanco, false, chico ? 2 : 1); });
-    if (d.canales) bloque('Vistas en 28 días', () => { for (const c of d.canales.slice(0, 3)) { const s = w.addStack(); s.centerAlignContent(); txt(s, c.n, 12, gris); s.addSpacer(); txt(s, num(c.v), chico ? 14 : 15, blanco, true); } });
+    const cuatro = [d.tareas && deHoy, d.decision && d.decision.n, d.estreno, d.canales].filter(Boolean).length, dos = !chico && !grande && cuatro > 2, hay = [];
+    if (d.tareas && deHoy) hay.push([d.cuantas ? 'Pendiente hoy: ' + d.cuantas : 'Hoy', s => { if (!tareas.length) txt(s, 'Día libre', 15, blanco, true); for (const t of tareas.slice(0, chico ? 3 : grande ? 5 : cuatro > 1 ? 2 : 4)) txt(s, (t.h ? t.h + '  ' : '') + t.t, dos ? 12 : 13, blanco); }]);
+    if (d.estreno) hay.push(['Estreno', s => { txt(s, cuando(d.estreno.f), chico ? 17 : dos ? 13 : 15, blanco, true); txt(s, d.estreno.t, 12, blanco, false, chico ? 2 : 1); }]);
+    if (d.canales) hay.push(['Vistas en 28 días', s => { for (const c of d.canales.slice(0, dos ? 2 : 3)) { const f = s.addStack(); f.centerAlignContent(); txt(f, c.n, 12, gris); f.addSpacer(); txt(f, num(c.v), dos ? 12 : chico ? 14 : 15, blanco, true); } }]);
+    if (d.decision && d.decision.n) hay.push([d.decision.n === 1 ? '1 decisión' : d.decision.n + ' decisiones', s => txt(s, d.decision.t, dos ? 12 : 13, blanco, false, dos ? 1 : 2)]);
+    const pon = (s, b) => { txt(s, b[0], 11, gris); s.addSpacer(2); b[1](s); s.addSpacer(chico ? 4 : 6); };
+    if (dos) {  // en el mediano, con tres o cuatro cosas, dos columnas
+      const fila = w.addStack(); fila.topAlignContent();
+      [hay.slice(0, 2), hay.slice(2)].forEach((g, i) => { if (i) fila.addSpacer(); const s = fila.addStack(); s.layoutVertically(); s.size = new Size(138, 0); g.forEach(b => pon(s, b)); });
+    } else hay.slice(0, chico ? 1 : 4).forEach(b => pon(w, b));
   }
   w.addSpacer();
 }
@@ -1932,7 +1936,7 @@ Script.setWidget(w);
 if (!config.runsInWidget) await w.presentMedium();
 Script.complete();
 """
-nube_escrita = None
+nube_escrita, cerrojo_nube = None, threading.Lock()
 
 
 def campos_widget():
@@ -1967,31 +1971,33 @@ def poner_en_nube(nombre, texto):
 
 
 def actualizar_widget():
-    """Escribe en iCloud solo si está activado y algo ha cambiado."""
+    """Escribe en iCloud solo si está activado y algo ha cambiado. Al arrancar renueva también el widget."""
     global nube_escrita
-    campos = campos_widget()
-    if not campos:
-        return
-    texto = json.dumps(datos_widget(estado(), campos), ensure_ascii=False)
-    if texto != nube_escrita:
-        poner_en_nube("alfred.json", texto)
-        nube_escrita = texto
+    with cerrojo_nube:  # si se está quitando, espera y ve que ya no hay nada marcado
+        campos = campos_widget()
+        if not campos:
+            return
+        if nube_escrita is None:
+            poner_en_nube("Alfred.js", WIDGET)
+        texto = json.dumps(datos_widget(estado(), campos), ensure_ascii=False)
+        if texto != nube_escrita:
+            poner_en_nube("alfred.json", texto)
+            nube_escrita = texto
 
 
 def cambiar_widget(campos):
     global nube_escrita
     campos = [c for c in CAMPOS_WIDGET if c in (campos or [])]
+    if campos and not NUBE.is_dir():
+        raise Fallo("Instala Scriptable en el iPhone y ábrela una vez, con iCloud Drive activado.")
     try:
-        if campos and not NUBE.is_dir():
-            raise Fallo("Instala Scriptable en el iPhone y ábrela una vez, con iCloud Drive activado.")
-        guardar("ajustes.json", dict(leer("ajustes.json", {}), widget=campos))
-        nube_escrita = None
-        if campos:
-            poner_en_nube("Alfred.js", WIDGET)
-            actualizar_widget()
-        else:
-            for f in ("Alfred.js", "alfred.json"):
-                (NUBE / f).unlink(missing_ok=True)
+        with cerrojo_nube:
+            guardar("ajustes.json", dict(leer("ajustes.json", {}), widget=campos))
+            nube_escrita = None
+            if not campos:
+                for f in ("Alfred.js", "alfred.json"):
+                    (NUBE / f).unlink(missing_ok=True)
+        actualizar_widget()
     except OSError as x:
         guardar("ajustes.json", dict(leer("ajustes.json", {}), widget=[]))
         raise Fallo("El Mac no me deja usar iCloud Drive (%s)." % (x.strerror or x))

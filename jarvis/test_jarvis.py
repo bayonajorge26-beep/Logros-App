@@ -3,6 +3,7 @@ import datetime as dt
 import json
 import os
 import tempfile
+import threading
 import unittest
 import urllib.parse
 from unittest import mock
@@ -376,7 +377,27 @@ class Pruebas(unittest.TestCase):
             self.assertEqual(set(d), {"dia", "url", "tareas", "cuantas"})  # solo lo marcado
             self.assertNotIn("SECRETO", (nube / "alfred.json").read_text("utf-8"))
             (nube / "Mío.js").write_text("x")
-            j.cambiar_widget([])
+            (nube / "Alfred.js").write_text("versión vieja")
+            j.nube_escrita = None  # como al arrancar tras actualizar
+            j.actualizar_widget()
+            self.assertEqual((nube / "Alfred.js").read_text("utf-8"), j.WIDGET)
+            # «Quitar» mientras el bucle está escribiendo: no puede volver a aparecer
+            dentro, sigue, real = threading.Event(), threading.Event(), j.datos_widget
+
+            def lento(*a):
+                dentro.set()
+                sigue.wait(3)
+                return real(*a)
+            with mock.patch.object(j, "datos_widget", lento):
+                escribe = threading.Thread(target=j.actualizar_widget)
+                escribe.start()
+                dentro.wait(3)
+                quita = threading.Thread(target=j.cambiar_widget, args=([],))
+                quita.start()
+                sigue.set()
+                escribe.join(3)
+                quita.join(3)
+            j.actualizar_widget()
             self.assertEqual([f.name for f in nube.iterdir()], ["Mío.js"])
             (nube / "Mío.js").unlink()
             nube.rmdir()

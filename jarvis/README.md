@@ -131,6 +131,6 @@ Solo entra la cuenta de Tailscale con la que se activó. Conectar cuentas de Goo
 2. En Alfred, en el Mac: **Conexiones → Widget del iPhone**, marca qué quieres ver y pulsa **Activar widget**.
 3. En el iPhone, añade un widget de Scriptable y, en **Editar widget → Script**, elige **Alfred**.
 
-Alfred deja dos archivos en la carpeta de Scriptable de tu iCloud Drive: el widget y un resumen solo con lo que has marcado. El correo nunca se incluye. Está apagado hasta que lo actives, y **Quitar** borra los dos archivos. iOS decide cada cuánto se refresca, y con el Mac apagado enseña lo último que se guardó.
+Alfred deja dos archivos en la carpeta de Scriptable de tu iCloud Drive: el widget y un resumen con lo que has marcado y, si has activado Alfred en el iPhone, su dirección privada de Tailscale, para abrirlo al tocar el widget. El tamaño pequeño enseña solo lo primero de la lista; el mediano y el grande, todo. El correo nunca se incluye. Está apagado hasta que lo actives, y **Quitar** borra los dos archivos. iOS decide cada cuánto se refresca, y con el Mac apagado enseña lo último que se guardó.
 
 Las carpetas y archivos internos siguen llamándose `jarvis`, el nombre anterior, para no perder datos ni permisos.
