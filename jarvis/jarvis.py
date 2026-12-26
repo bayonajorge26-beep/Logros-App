@@ -12,12 +12,15 @@ import hashlib
 import html
 import io
 import json
+import math
 import os
+import plistlib
 import re
 import secrets
 import shutil
 import ssl
 import statistics
+import struct
 import subprocess
 import threading
 import time
@@ -25,6 +28,7 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from email.utils import parseaddr
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1472,7 +1476,131 @@ def en_segundo_plano(f):
     threading.Thread(target=f, daemon=True).start()
 
 
+# ---------------------------------------------------------------- iPhone
+# Jarvis sigue escuchando solo en 127.0.0.1. Tailscale Serve reenvía hasta aquí lo que llega
+# de los dispositivos de la persona, y nunca lo publica en internet.
+
+AGENTE = Path.home() / "Library/LaunchAgents/local.jarvis.plist"
+SOLO_EN_EL_MAC = ("/api/credenciales", "/api/conectar", "/api/desconectar", "/api/movil")
+
+
+def ruta_tailscale():
+    for r in ("/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale"):
+        if os.access(r, os.X_OK):
+            return r
+    return None
+
+
+def tailscale(*orden, espera=20):
+    """Devuelve (código, texto). Si agota el tiempo, el código es None: suele pedir un permiso en la web."""
+    try:
+        r = subprocess.run([ruta_tailscale(), *orden], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True, timeout=espera, env=dict(os.environ, TAILSCALE_BE_CLI="1"))
+        return r.returncode, r.stdout
+    except subprocess.TimeoutExpired as e:
+        s = e.stdout or b""
+        return None, s.decode("utf-8", "replace") if isinstance(s, bytes) else s
+    except OSError as e:
+        return 1, str(e)
+
+
+def activar_movil():
+    if not ruta_tailscale():
+        raise Fallo("Primero instala Tailscale en este Mac.")
+    _, texto = tailscale("status", "--json")
+    try:
+        s = json.loads(texto[texto.index("{"):])
+        yo = s["Self"]
+        host, cuenta = yo["DNSName"].rstrip(".").lower(), s["User"][str(yo["UserID"])]["LoginName"]
+    except (ValueError, KeyError, TypeError):
+        s = {}
+    if s.get("BackendState") != "Running" or not host or not cuenta:
+        raise Fallo("Abre Tailscale en este Mac e inicia sesión. Después, vuelve a pulsar Activar.")
+    codigo, texto = tailscale("serve", "--bg", str(PUERTO))
+    permiso = re.search(r"https://login\.tailscale\.com/\S+", texto)
+    if codigo != 0:
+        if permiso:
+            return {"permiso": permiso[0]}
+        raise Fallo("Tailscale no ha podido activarlo: " + (texto.strip()[-200:] or "sin respuesta"))
+    guardar("movil.json", {"host": host, "cuenta": cuenta})
+    AGENTE.parent.mkdir(parents=True, exist_ok=True)
+    AGENTE.write_bytes(plistlib.dumps({
+        "Label": "local.jarvis", "RunAtLoad": True, "ProgramArguments": ["/usr/bin/python3", str(AQUI / "jarvis.py")],
+        "StandardOutPath": str(CASA / "registro.txt"), "StandardErrorPath": str(CASA / "registro.txt")}))
+    return {"url": "https://" + host}
+
+
+def desactivar_movil():
+    if ruta_tailscale():
+        tailscale("serve", "--https=443", "off")
+    for f in (CASA / "movil.json", AGENTE):
+        if f.exists():
+            f.unlink()
+
+
+def codigo_qr(texto):
+    """QR hecho por el propio Mac, sin servicios de fuera."""
+    guion = """ObjC.import("CoreImage");ObjC.import("AppKit");function run(a){
+var f=$.CIFilter.filterWithName("CIQRCodeGenerator");f.setDefaults;
+f.setValueForKey($(a[0]).dataUsingEncoding($.NSUTF8StringEncoding),"inputMessage");
+var i=f.outputImage.imageByApplyingTransform($.CGAffineTransformMakeScale(8,8));
+var b=$.NSBitmapImageRep.alloc.initWithCIImage(i);
+return b.representationUsingTypeProperties(4,$({})).base64EncodedStringWithOptions(0).js}"""
+    r = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", guion, texto], capture_output=True, text=True, timeout=20)
+    return base64.b64decode(r.stdout)
+
+
+iconos = {}
+
+
+def icono(n):
+    """El icono de la app, dibujado aquí: anillo dorado sobre fondo índigo."""
+    if n not in iconos:
+        def mezcla(a, b, k):
+            return [x + (y - x) * max(0, min(1, k)) for x, y in zip(a, b)]
+        filas, c = [], n / 2
+        for y in range(n):
+            fila = bytearray([0])
+            for x in range(n):
+                dx, dy = x + .5 - c, y + .5 - c
+                r = math.hypot(dx, dy) / n
+                col = mezcla((74, 90, 178), (13, 16, 38), (x + y) / (2 * n) * 1.25)
+                oro = mezcla((251, 233, 182), (214, 170, 82), y / n)
+                borde = 1.2 / n
+                col = mezcla(col, (190, 200, 255), .30 * max(0, 1 - abs(r - .19) / .17))
+                hueco = abs(math.degrees(math.atan2(dy, dx)) - 45) < 24  # el anillo se abre abajo a la derecha
+                if not hueco:
+                    col = mezcla(col, oro, (.036 - abs(r - .29)) / borde + .5)
+                col = mezcla(col, (238, 241, 255), (.105 - r) / borde + .5)
+                fila += bytes(int(v) for v in col)
+            filas.append(bytes(fila))
+
+        def trozo(tipo, d):
+            return struct.pack(">I", len(d)) + tipo + d + struct.pack(">I", zlib.crc32(tipo + d))
+        iconos[n] = (b"\x89PNG\r\n\x1a\n" + trozo(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0)) +
+                     trozo(b"IDAT", zlib.compress(b"".join(filas), 9)) + trozo(b"IEND", b""))
+    return iconos[n]
+
+
+MANIFIESTO = {"name": "Jarvis", "short_name": "Jarvis", "lang": "es", "start_url": "/", "scope": "/", "display": "standalone",
+              "background_color": "#07080d", "theme_color": "#07080d",
+              "icons": [{"src": "/icono-%d.png" % n, "sizes": "%dx%d" % (n, n), "type": "image/png"} for n in (192, 512)]}
+
+# En el iPhone guarda lo último que vio, para poder consultarlo con el Mac apagado
+TRABAJADOR = """const C='jarvis-1';
+self.addEventListener('install',()=>self.skipWaiting());
+self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
+  if(e.request.method!=='GET'||u.origin!==location.origin)return;
+  e.respondWith((async()=>{const c=await caches.open(C),corte=new AbortController(),t=u.pathname==='/'||u.pathname==='/api/estado'?setTimeout(()=>corte.abort(),7000):0;
+    try{const r=await fetch(e.request.url,{signal:corte.signal});clearTimeout(t);if(r.ok)await c.put(e.request.url,r.clone());return r}
+    catch(x){clearTimeout(t);const g=await c.match(e.request.url);if(!g)throw x;const h=new Headers(g.headers);h.set('X-Guardado','1');return new Response(g.body,{status:200,headers:h})}})())});
+"""
+
+
 class Manejador(BaseHTTPRequestHandler):
+    remoto = False
+
     def log_message(self, *a):
         pass  # las URL de OAuth llevan códigos: no se registran
 
@@ -1491,8 +1619,20 @@ class Manejador(BaseHTTPRequestHandler):
         self.wfile.write(cuerpo)
 
     def propio(self):
-        """Solo se atiende a esta dirección exacta (evita ataques desde otras webs)."""
-        if self.headers.get("Host") == "127.0.0.1:%d" % PUERTO:
+        """Solo se atiende a esta dirección exacta (evita ataques desde otras webs) y, si se ha
+        activado el iPhone, a la dirección privada de Tailscale con la cuenta de la persona.
+        Tailscale borra esas cabeceras si alguien intenta falsificarlas desde fuera."""
+        h, cuenta = self.headers.get("Host", "").lower(), self.headers.get("Tailscale-User-Login")
+        reenviada = bool(cuenta or self.headers.get("X-Forwarded-Host") or self.headers.get("Tailscale-Funnel-Request"))
+        self.remoto = False
+        if h == "127.0.0.1:%d" % PUERTO and not reenviada:
+            return True
+        m = leer("movil.json", None)
+        if m and h == m["host"] and cuenta == m["cuenta"] and not self.headers.get("Tailscale-Funnel-Request"):
+            self.remoto = True
+            if urllib.parse.urlparse(self.path).path in SOLO_EN_EL_MAC + ("/oauth", "/qr.png"):
+                self.enviar({"error": "Eso se hace desde Jarvis en el Mac."}, codigo=403)
+                return False
             return True
         self.enviar({"error": "Dirección no permitida"}, codigo=403)
         return False
@@ -1505,7 +1645,17 @@ class Manejador(BaseHTTPRequestHandler):
             pagina = (AQUI / "panel.html").read_text("utf-8").replace("__FICHA__", FICHA_SESION)
             return self.enviar(pagina.encode(), "text/html")
         if u.path == "/api/estado":
-            return self.enviar(estado())
+            m = leer("movil.json", None)
+            return self.enviar(dict(estado(), remoto=self.remoto, movil={
+                "tailscale": bool(ruta_tailscale()), "url": m and "https://" + m["host"]}))
+        if u.path == "/manifest.webmanifest":
+            return self.enviar(MANIFIESTO, "application/manifest+json")
+        if u.path == "/sw.js":
+            return self.enviar(TRABAJADOR.encode(), "text/javascript")
+        if u.path in ("/icono-180.png", "/icono-192.png", "/icono-512.png"):
+            return self.enviar(icono(int(u.path[7:10])), "image/png")
+        if u.path == "/qr.png" and leer("movil.json", None):
+            return self.enviar(codigo_qr("https://" + leer("movil.json", None)["host"]), "image/png")
         if u.path == "/api/analisis":
             q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
             try:
@@ -1568,6 +1718,8 @@ class Manejador(BaseHTTPRequestHandler):
                 guardar_cliente(d)
             elif ruta == "/api/conectar" and d.get("tipo") in PERMISOS:
                 r = {"url": empezar_oauth(d["tipo"])}
+            elif ruta == "/api/movil":
+                r = activar_movil() if d.get("activar") else desactivar_movil() or r
             elif ruta == "/api/desconectar":
                 desconectar(d.get("id"))
             else:

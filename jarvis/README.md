@@ -62,9 +62,9 @@ Inicia sesión con tu cuenta de Claude, no con una clave de API. Cada pregunta g
 
 ## Qué hay en la pantalla
 
-- **Inicio:** la fecha y tu avance, tres prioridades y tus áreas: Business, Estudios, Personal, Finanzas y Gym, más las que crees. Cada proyecto, tarea y acceso vive en una, y el área de un proyecto se cambia en su página. Finanzas y Gym aún no tienen sus apartados propios.
-- **Hoy:** el plan del día por franjas, el próximo estreno, tus proyectos, el correo, la lista sin fecha y tus accesos.
-- **Vacía la cabeza:** escribe o dicta una cosa por línea («gimnasio cada lunes y viernes a las 7») y **Ordenar** las convierte en tareas con su día y su hora. Con `#gym` o `#estudios` van a esa área. No usa IA. «A las 7», sin más, se entiende de la tarde.
+- **Inicio:** solo la fecha con lo siguiente del día, tres prioridades y tus áreas: Business, Estudios, Personal, Finanzas y Gym, más las que crees. Cada proyecto, tarea y acceso vive en una, y el área de un proyecto se cambia en su página. Finanzas y Gym aún no tienen sus apartados propios.
+- **Hoy:** el plan del día por franjas, el próximo estreno y lo que necesita de ti. Tus proyectos, el correo, la lista sin fecha y los accesos están en **Mostrar más**.
+- **Vacía la cabeza** (en Tareas): escribe o dicta una cosa por línea («gimnasio cada lunes y viernes a las 7») y **Ordenar** las convierte en tareas con su día y su hora. Con `#gym` o `#estudios` van a esa área. No usa IA. «A las 7», sin más, se entiende de la tarde.
 - **Mapa:** todas las áreas y lo que cuelga de cada una.
 - **Tareas:** las de hoy con su progreso, las de más adelante y las que no tienen fecha. Las que se repiten vuelven a estar pendientes cuando les toca. La estrella marca una prioridad.
 - **Calendario:** el mes con tus vídeos, tus tareas y tus citas de Google. Pulsa un día para verlo o añadirle algo. Los vídeos y las tareas salen aunque no conectes Google Calendar.
@@ -105,3 +105,13 @@ Después quita el acceso en [myaccount.google.com/connections](https://myaccount
 ```bash
 python3 -m unittest discover -s jarvis
 ```
+
+## En el iPhone
+
+Jarvis tiene un diseño propio para el teléfono y se añade a la pantalla de inicio como una app. El iPhone llega al Mac por la red privada de [Tailscale](https://tailscale.com), gratis para uso personal. Jarvis sigue escuchando solo en `127.0.0.1` y no se publica nada en internet.
+
+1. Instala Tailscale en el Mac y en el iPhone, con la misma cuenta.
+2. En Jarvis, en el Mac: **Conexiones → Jarvis en el iPhone → Activar**. La primera vez, Tailscale pide permiso en su web.
+3. Apunta con la cámara del iPhone al código QR, ábrelo en Safari y pulsa **Compartir → Añadir a pantalla de inicio**.
+
+Solo entra la cuenta de Tailscale con la que se activó. Conectar cuentas de Google se hace siempre en el Mac. El Mac tiene que estar encendido y despierto; si no lo está, el iPhone enseña lo último que cargó. Al activarlo, Jarvis arranca solo al iniciar sesión en el Mac (`~/Library/LaunchAgents/local.jarvis.plist`); **Desactivar** quita las dos cosas.

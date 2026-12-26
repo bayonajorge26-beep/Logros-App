@@ -376,6 +376,46 @@ class Pruebas(unittest.TestCase):
         for f in ("areas.json", "tareas.json", "enlaces.json", "proyectos.json"):
             (j.CASA / f).unlink()
 
+    def test_solo_entran_sus_dispositivos(self):
+        m = j.Manejador.__new__(j.Manejador)
+        m.path, m.enviar = "/api/estado", mock.Mock()
+
+        def entra(ruta="/api/estado", **c):
+            m.path, m.headers = ruta, {k.replace("_", "-"): v for k, v in c.items()}
+            return m.propio(), m.remoto
+        local, mio, yo = "127.0.0.1:%d" % j.PUERTO, "mac.red.ts.net", "yo@ejemplo.es"
+        self.assertEqual(entra(Host=local), (True, False))
+        self.assertFalse(entra(Host=mio, Tailscale_User_Login=yo)[0])  # sin activar
+        j.guardar("movil.json", {"host": mio, "cuenta": yo})
+        self.assertEqual(entra(Host=mio, Tailscale_User_Login=yo), (True, True))
+        self.assertFalse(entra(Host=mio)[0])
+        self.assertFalse(entra(Host=mio, Tailscale_User_Login="otra@ejemplo.es")[0])
+        self.assertFalse(entra(Host=mio, Tailscale_User_Login=yo, Tailscale_Funnel_Request="?1")[0])
+        self.assertFalse(entra(Host=local, X_Forwarded_Host=mio)[0])
+        self.assertFalse(entra(Host="malo.com", Tailscale_User_Login=yo)[0])
+        self.assertFalse(entra("/api/conectar", Host=mio, Tailscale_User_Login=yo)[0])
+        self.assertFalse(entra("/oauth?code=x", Host=mio, Tailscale_User_Login=yo)[0])
+        (j.CASA / "movil.json").unlink()
+
+    def test_activar_iphone(self):
+        estado = json.dumps({"BackendState": "Running", "Self": {"DNSName": "Mac.red.ts.net.", "UserID": 7},
+                             "User": {"7": {"LoginName": "yo@ejemplo.es"}}})
+        agente = j.CASA / "local.jarvis.plist"
+        with mock.patch.object(j, "ruta_tailscale", return_value="/x"), mock.patch.object(j, "AGENTE", agente):
+            with mock.patch.object(j, "tailscale", side_effect=[(0, '{"BackendState": "NeedsLogin"}')]):
+                with self.assertRaises(j.Fallo):
+                    j.activar_movil()
+            with mock.patch.object(j, "tailscale", side_effect=[(0, estado), (None, "visit:\n https://login.tailscale.com/f/serve?node=1\n")]):
+                self.assertEqual(j.activar_movil(), {"permiso": "https://login.tailscale.com/f/serve?node=1"})
+            self.assertFalse(agente.exists())
+            with mock.patch.object(j, "tailscale", side_effect=[(0, estado), (0, "ok")]) as t:
+                self.assertEqual(j.activar_movil(), {"url": "https://mac.red.ts.net"})
+                self.assertEqual(t.call_args[0], ("serve", "--bg", str(j.PUERTO)))
+            self.assertTrue(agente.exists())
+            with mock.patch.object(j, "tailscale", return_value=(0, "")):
+                j.desactivar_movil()
+            self.assertFalse(agente.exists() or (j.CASA / "movil.json").exists())
+
     def test_calendario_del_mes(self):
         def ev(i, a, b):
             return {"id": i, "summary": i, "start": {"date": a}, "end": {"date": b}}
