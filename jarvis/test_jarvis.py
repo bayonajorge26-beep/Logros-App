@@ -327,6 +327,55 @@ class Pruebas(unittest.TestCase):
         self.assertIn("para todos los días", j.preparar({"tipo": "crear_tarea", "titulo": "Leer", "cada": "dia"})["texto"])
         j.guardar("tareas.json", [])
 
+    def test_apuntar_sin_ia(self):
+        lunes = dt.date(2026, 12, 28)
+        for frase, titulo, fecha, hora, cada in (
+                ("dentista el martes a las 4", "Dentista", "2026-12-29", "16:00", None),
+                ("- gimnasio cada lunes, miércoles y viernes a las 7 de la mañana", "Gimnasio", None, "07:00", "024"),
+                ("comprar flores", "Comprar flores", None, None, None),
+                ("Pasear todos los días a las seis y media", "Pasear", None, "18:30", "dia"),
+                ("llamar a Ana mañana por la mañana", "Llamar a Ana por la mañana", "2026-12-29", None, None),
+                ("Renovar el DNI el 3 de enero", "Renovar el DNI", "2027-01-03", None, None),
+                ("Reunión 10:30", "Reunión", "2026-12-28", "10:30", None),
+                ("Cine el lunes", "Cine", "2027-01-04", None, None),
+                ("Fiesta los sábados a las 12 de la noche", "Fiesta", None, "00:00", "5"),
+                ("Leer 31 de febrero", "Leer", None, None, None),
+                ("Ver 3 vídeos de la competencia", "Ver 3 vídeos de la competencia", None, None, None)):
+            self.assertEqual(j.interpretar(frase, lunes), {"titulo": titulo, "fecha": fecha, "hora": hora, "cada": cada}, frase)
+        j.guardar("tareas.json", [])
+        self.assertEqual(j.apuntar("Leer cada día\n\nComprar pan"), ["«Leer» para todos los días", "«Comprar pan», sin fecha"])
+        leer = leidas()[0]
+        j.cambiar_tareas("top", {"id": leer["id"], "top": True})
+        self.assertTrue(leidas()[0]["top"])
+        otro = str((HOY.weekday() + 1) % 7)
+        j.cambiar_tareas("crear", {"titulo": "Otro día", "cada": otro})
+        self.assertNotIn("Otro día", j.respuesta_local("tareas de hoy", j.estado())[0])
+        j.guardar("tareas.json", [])
+
+    def test_areas(self):
+        for f in ("areas.json", "tareas.json", "enlaces.json", "proyectos.json"):
+            (j.CASA / f).unlink(missing_ok=True)
+        self.assertEqual([a["nombre"] for a in j.estado()["areas"]], ["Business", "Estudios", "Personal", "Finanzas", "Gym"])
+        p = j.cambiar_proyectos("crear", {"nombre": "Tesis"})
+        self.assertEqual(j.estado()["proyectos"][0]["area"], "a-business")
+        j.cambiar_areas("asignar", {"proyecto": p, "area": "a-estudios"})
+        j.cambiar_tareas("crear", {"titulo": "Leer capítulo", "proyecto": p})
+        self.assertEqual(j.apuntar("Pierna cada lunes #gym\ncolor #fff")[0], "«Pierna» en Gym para cada lunes")
+        self.assertEqual([(t["titulo"], t["area"]) for t in leidas()],
+                         [("Leer capítulo", "a-estudios"), ("Pierna", "a-gym"), ("Color #fff", None)])
+        j.cambiar_enlaces("crear", {"url": "banco.es", "area": "a-finanzas"})
+        self.assertEqual(j.estado()["enlaces"][0]["area"], "a-finanzas")
+        self.assertEqual(j.respuesta_local("¿qué tengo en estudios?", j.estado())[0], "Estudios. Proyectos: Tesis. Pendiente: Leer capítulo.")
+        self.assertIn("en Gym", j.preparar({"tipo": "crear_tarea", "titulo": "Correr", "area": "a-gym"})["texto"])
+        j.cambiar_areas("crear", {"nombre": "Viajes"})
+        with self.assertRaises(j.Fallo):
+            j.cambiar_areas("crear", {"nombre": "viajes"})
+        j.cambiar_areas("borrar", {"id": "a-estudios"})
+        e = j.estado()
+        self.assertEqual((e["proyectos"][0]["area"], len(e["areas"])), ("a-business", 5))
+        for f in ("areas.json", "tareas.json", "enlaces.json", "proyectos.json"):
+            (j.CASA / f).unlink()
+
     def test_calendario_del_mes(self):
         def ev(i, a, b):
             return {"id": i, "summary": i, "start": {"date": a}, "end": {"date": b}}

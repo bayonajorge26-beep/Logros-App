@@ -1,6 +1,6 @@
 # Jarvis
 
-Panel local para Mac con todos tus proyectos, tu correo, tu calendario y tus tareas. Cada canal de YouTube conectado es un proyecto con sus datos de Studio; los que no son de YouTube se crean con **Nuevo proyecto** y llevan notas, cifras que anotas tú y tareas. Le preguntas escribiendo o diciendo «Jarvis, ¿cómo va el vídeo de…?».
+Panel local para Mac con todos tus proyectos, tu correo, tu calendario y tus tareas. Cada canal de YouTube conectado es un proyecto con sus datos de Studio; los que no son de YouTube se crean dentro de un área y llevan notas, cifras que anotas tú y tareas. Le preguntas escribiendo o diciendo «Jarvis, ¿cómo va el vídeo de…?».
 
 No usa servicios de pago: los datos salen de las APIs oficiales de Google (gratuitas, con un límite diario muy por encima de este uso) y el análisis, de un modelo abierto en tu Mac o de tu plan de Claude, lo que elijas.
 
@@ -62,9 +62,11 @@ Inicia sesión con tu cuenta de Claude, no con una clave de API. Cada pregunta g
 
 ## Qué hay en la pantalla
 
-- **Inicio:** lo de hoy, el próximo estreno, tus proyectos, la agenda, el correo y tus accesos.
-- **Mapa:** todos los proyectos y lo que cuelga de cada uno.
-- **Tareas:** las de hoy con su progreso, las de más adelante y las que no tienen fecha. Las de **Todos los días** vuelven a estar pendientes cada mañana.
+- **Inicio:** la fecha y tu avance, tres prioridades y tus áreas: Business, Estudios, Personal, Finanzas y Gym, más las que crees. Cada proyecto, tarea y acceso vive en una, y el área de un proyecto se cambia en su página. Finanzas y Gym aún no tienen sus apartados propios.
+- **Hoy:** el plan del día por franjas, el próximo estreno, tus proyectos, el correo, la lista sin fecha y tus accesos.
+- **Vacía la cabeza:** escribe o dicta una cosa por línea («gimnasio cada lunes y viernes a las 7») y **Ordenar** las convierte en tareas con su día y su hora. Con `#gym` o `#estudios` van a esa área. No usa IA. «A las 7», sin más, se entiende de la tarde.
+- **Mapa:** todas las áreas y lo que cuelga de cada una.
+- **Tareas:** las de hoy con su progreso, las de más adelante y las que no tienen fecha. Las que se repiten vuelven a estar pendientes cuando les toca. La estrella marca una prioridad.
 - **Calendario:** el mes con tus vídeos, tus tareas y tus citas de Google. Pulsa un día para verlo o añadirle algo. Los vídeos y las tareas salen aunque no conectes Google Calendar.
 - **Correo:** los no leídos de la bandeja principal de los últimos 14 días.
 - **Accesos:** enlaces a cualquier web (Canva, Drive, tu tienda), sueltos o dentro de un proyecto.
@@ -85,7 +87,7 @@ Lo que las APIs de Google no dan y solo está en YouTube Studio: el tiempo real 
 - **Previsión:** aplica la evolución de tus vídeos públicos del mismo formato. Con menos de 3 comparables no da ninguna.
 - **Calendario:** los cambios que pides a Jarvis los confirmas con un botón. De Google se leen este mes y los tres siguientes.
 - **Correo:** solo lectura. Jarvis ve remitente, asunto y las primeras palabras; no puede enviar, borrar ni marcar nada.
-- **Voz:** Chrome envía el audio a Google para transcribirlo mientras «Escuchar» está activo.
+- **Voz:** Chrome envía el audio a Google para transcribirlo mientras «Escuchar» está activo o estás dictando.
 - **YouTube:** solo lectura; no puede modificar tus vídeos.
 
 Los permisos y datos se guardan en `~/.jarvis`. Si eliges Claude como cerebro, los datos del panel, incluidos los títulos del calendario y las tareas, se envían a Claude en cada pregunta. El correo solo se envía si preguntas por él.
