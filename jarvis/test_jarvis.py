@@ -1,11 +1,15 @@
 """Pruebas con un Google simulado: ningún dato de aquí es real."""
 import datetime as dt
+import http.client
 import json
 import os
+import re
+import socket
 import tempfile
 import threading
 import unittest
 import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
 os.environ["JARVIS_HOME"] = tempfile.mkdtemp()
@@ -680,6 +684,249 @@ class Pruebas(unittest.TestCase):
             with self.assertRaisesRegex(j.Fallo, "ya no es privado"):
                 j.ejecutar(j.preparar(pide)["id"], True)
             self.assertEqual(len(enviado), 1)
+
+
+class YouTubeFalso(BaseHTTPRequestHandler):
+    """Lo justo de YouTube para probar las subidas: sesiones, trozos, fechas y miniaturas."""
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def responde(self, codigo, datos=None, **cab):
+        c = json.dumps(datos).encode() if datos is not None else b""
+        self.send_response(codigo)
+        for k, v in dict(cab, Content_Length=len(c)).items():
+            self.send_header(k.replace("_", "-"), str(v))
+        self.end_headers()
+        self.wfile.write(c)
+
+    def corta(self):
+        self.close_connection = True
+        self.connection.shutdown(socket.SHUT_RDWR)
+
+    def do_GET(self):
+        y, ruta, q = self.server, urllib.parse.urlparse(self.path).path, urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        if ruta.endswith("/channels"):
+            return self.responde(200, {"items": [{"contentDetails": {"relatedPlaylists": {"uploads": "UU"}}}]})
+        if ruta.endswith("/playlistItems"):
+            return self.responde(200, {"items": [{"contentDetails": {"videoId": k}} for k in y.videos]})
+        ids = q["id"][0].split(",")
+        self.responde(200, {"items": [dict(y.videos[i], processingDetails={"processingStatus": y.proceso}) for i in ids if i in y.videos]})
+
+    def do_POST(self):
+        y, cuerpo = self.server, self.rfile.read(int(self.headers["Content-Length"]))
+        if "/thumbnails/set" in self.path:
+            y.minis.append(cuerpo)
+            return self.responde(403 if y.sin_verificar else 200, {"error": {"message": "no"}} if y.sin_verificar else {})
+        y.sesiones["s%d" % len(y.sesiones)] = {"meta": json.loads(cuerpo), "tam": int(self.headers["X-Upload-Content-Length"]), "datos": b"", "url": self.path}
+        self.responde(200, None, Location="http://127.0.0.1:%d/sesion/s%d" % (y.server_port, len(y.sesiones) - 1))
+
+    def do_PUT(self):
+        y, cuerpo = self.server, self.rfile.read(int(self.headers["Content-Length"]))
+        if not self.path.startswith("/sesion/"):
+            d = json.loads(cuerpo)
+            y.videos[d["id"]]["status"] = d["status"]
+            return self.responde(200, y.videos[d["id"]])
+        s = y.sesiones.get(self.path.rsplit("/", 1)[1])
+        if not s or s.get("olvidada"):
+            return self.responde(404, {"error": {"message": "Not Found"}})
+        m = re.match(r"bytes (\d+)-(\d+)/", self.headers["Content-Range"])
+        if m:
+            assert int(m[1]) == len(s["datos"]), "trozo repetido o saltado"
+            s["datos"] += cuerpo
+            y.trozos += 1
+        if len(s["datos"]) == s["tam"] and "id" not in s:
+            s["id"] = "v%d" % len(y.videos)
+            ahora = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            y.videos[s["id"]] = {"id": s["id"], "snippet": dict(s["meta"]["snippet"], publishedAt=ahora), "status": dict(s["meta"]["status"])}
+        if m and y.trozos in y.cortes:
+            y.cortes.remove(y.trozos)
+            return self.corta()
+        if "id" in s:
+            return self.responde(200, y.videos[s["id"]])
+        self.responde(308, None, **({"Range": "bytes=0-%d" % (len(s["datos"]) - 1)} if s["datos"] else {}))
+
+
+def youtube_falso(puerto=0):
+    y = ThreadingHTTPServer(("127.0.0.1", puerto), YouTubeFalso)
+    y.videos, y.sesiones, y.minis, y.cortes, y.trozos, y.proceso, y.sin_verificar = {}, {}, [], set(), 0, "succeeded", False
+    threading.Thread(target=y.serve_forever, daemon=True).start()
+    return y
+
+
+class Subidas(unittest.TestCase):
+    def setUp(self):
+        self.y = youtube_falso()
+        base = "http://127.0.0.1:%d/" % self.y.server_port
+        for k, v in dict(YT=base, SUBIR=base + "videos", SUBIR_MINI=base + "thumbnails/set", TROZO=1000, acceso=lambda c: "ficha", refrescar=lambda **k: None).items():
+            p = mock.patch.object(j, k, v)
+            p.start()
+            self.addCleanup(p.stop)
+        j.guardar("cuentas.json", {"C": {"tipo": "canal", "nombre": "Mi canal", "programar": True}, "L": {"tipo": "canal", "nombre": "Solo leer"}})
+        j.guardar("datos.json", {})
+        j.guardar("subidas.json", [])
+        self.archivo = bytes(range(256)) * 14  # 3584 bytes: cuatro trozos
+
+    def tearDown(self):
+        self.y.shutdown()
+        self.y.server_close()
+        for f in ("cuentas.json", "subidas.json", "datos.json"):
+            (j.CASA / f).unlink()
+
+    def borrador(self, mini=False, **mas):
+        clave = j.nueva_subida("Vídeo final.mp4", len(self.archivo))
+        self.assertEqual(j.recibir_trozo(clave, 0, self.archivo[:2000]), 2000)
+        self.assertEqual(j.recibir_trozo(clave, 0, self.archivo[:2000]), 2000)  # repetido: no se duplica
+        self.assertEqual(j.recibir_trozo(clave, 2000, self.archivo[2000:]), len(self.archivo))
+        if mini:
+            j.recibir_mini(clave, b"\xff\xd8\xff" + b"x" * 20)
+        return dict({"id": clave, "canal": "C", "titulo": "Prueba", "descripcion": "Hola", "etiquetas": "uno, dos palabras", "ninos": False,
+                     "sintetico": True, "inicio": (dt.datetime.now() + dt.timedelta(days=2)).strftime("%Y-%m-%dT17:00")}, **mas)
+
+    def subir(self, pasos=1, **mas):
+        d = self.borrador(**mas)
+        j.ejecutar(j.preparar_subida(d)["id"])
+        for _ in range(pasos):
+            j.paso_subida(j.leer_subida(d["id"]))
+        return j.leer_subida(d["id"])
+
+    def unico(self):
+        self.assertEqual(len(self.y.videos), 1)
+        self.assertEqual([s["datos"] for s in self.y.sesiones.values() if "id" in s], [self.archivo])
+        return next(iter(self.y.videos.values()))
+
+    def test_subida_completa(self):
+        d = self.borrador(mini=True)
+        r = j.preparar_subida(d)
+        self.assertEqual((r["canal_nombre"], r["mini"], self.y.sesiones), ("Mi canal", True, {}))  # el resumen no manda nada
+        j.ejecutar(r["id"])
+        self.assertEqual(self.y.sesiones, {})
+        with self.assertRaises(j.Fallo):
+            j.ejecutar(r["id"])  # confirmar dos veces no sube dos
+        j.paso_subida(j.leer_subida(d["id"]))
+        s, v = j.leer_subida(d["id"]), self.unico()
+        self.assertEqual((s["estado"], s["error"], len(self.y.minis)), ("hecha", None, 1))
+        meta = self.y.sesiones["s0"]["meta"]
+        self.assertEqual((meta["status"]["privacyStatus"], meta["status"]["containsSyntheticMedia"], meta["status"]["selfDeclaredMadeForKids"]), ("private", True, False))
+        self.assertNotIn("publishAt", meta["status"])
+        self.assertEqual(meta["snippet"]["tags"], ["uno", "dos palabras"])
+        self.assertEqual((v["status"]["privacyStatus"], v["status"]["publishAt"]), ("private", j.cuando_publicar(d["inicio"])))
+        self.assertFalse(j.ruta_subida(d["id"]).exists())
+        self.assertNotIn("url", j.ver_subidas()[0])
+
+    def test_corte_a_medias_sigue_donde_iba(self):
+        self.y.cortes = {2}
+        s = self.subir()
+        self.assertEqual((s["estado"], len(self.y.videos)), ("subiendo", 0))
+        self.assertIn("conexión", s["error"])
+        j.paso_subida(s)
+        self.unico()
+        self.assertEqual((len(self.y.sesiones), self.y.trozos), (1, 4))
+
+    def test_corte_al_final_no_duplica(self):
+        self.y.cortes = {4}  # YouTube lo recibe todo, pero la respuesta se pierde
+        s = self.subir()
+        self.assertEqual((s["estado"], len(self.y.videos)), ("subiendo", 1))
+        self.y.sesiones["s0"]["olvidada"] = True  # y encima la sesión caduca
+        j.paso_subida(s)
+        self.unico()
+        self.assertEqual((j.leer_subida(s["id"])["estado"], len(self.y.sesiones)), ("hecha", 1))
+
+    def test_final_dudoso_pregunta(self):
+        self.y.cortes = {4}
+        s = self.subir()
+        self.y.sesiones["s0"]["olvidada"] = True
+        self.y.videos.clear()
+        j.paso_subida(s)
+        s = j.leer_subida(s["id"])
+        self.assertEqual(s["estado"], "error")
+        self.assertEqual(len(self.y.sesiones), 1)  # no la repite por su cuenta
+        j.reintentar_subida(s["id"])
+        j.paso_subida(j.leer_subida(s["id"]))
+        j.paso_subida(j.leer_subida(s["id"]))
+        self.assertEqual((j.leer_subida(s["id"])["estado"], len(self.y.videos)), ("hecha", 1))
+
+    def test_sesion_caducada_empieza_de_nuevo(self):
+        self.y.cortes = {1}
+        s = self.subir()
+        self.y.sesiones["s0"]["olvidada"] = True
+        j.paso_subida(s)
+        j.paso_subida(j.leer_subida(s["id"]))
+        self.unico()
+        self.assertEqual(j.leer_subida(s["id"])["estado"], "hecha")
+
+    def test_termina_tarde(self):
+        d = self.borrador()
+        j.ejecutar(j.preparar_subida(d)["id"])
+        j.cambiar_subida(d["id"], inicio=(dt.datetime.now() - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"))
+        j.paso_subida(j.leer_subida(d["id"]))
+        s = j.leer_subida(d["id"])
+        self.assertEqual((s["estado"], s["sigue"]), ("error", "fecha"))
+        self.assertNotIn("publishAt", self.unico()["status"])  # sigue en privado
+        j.reintentar_subida(d["id"], d["inicio"])
+        j.paso_subida(j.leer_subida(d["id"]))
+        self.assertEqual(self.unico()["status"]["publishAt"], j.cuando_publicar(d["inicio"]))
+
+    def test_miniatura(self):
+        self.y.proceso = "processing"
+        s = self.subir(mini=True, corto=True)
+        self.assertEqual((s["estado"], self.y.minis), ("miniatura", []))  # en un Short espera
+        self.y.proceso, self.y.sin_verificar = "succeeded", True
+        j.paso_subida(s)
+        s = j.leer_subida(s["id"])
+        self.assertEqual(s["estado"], "hecha")  # el vídeo queda bien aunque la miniatura no
+        self.assertIn("verify", s["aviso"])
+
+    def test_cancelar(self):
+        self.y.cortes = {2}
+        s = self.subir()
+        j.cancelar_subida(s["id"])
+        j.paso_subida(s)
+        self.assertEqual((self.y.videos, j.ver_subidas(), list((j.CASA / "subidas").iterdir())), ({}, [], []))
+
+    def test_rutas(self):
+        s = ThreadingHTTPServer(("127.0.0.1", 0), j.Manejador)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        self.addCleanup(s.server_close)
+        self.addCleanup(s.shutdown)
+
+        def pide(ruta, cuerpo, ficha=j.FICHA_SESION):
+            c = http.client.HTTPConnection("127.0.0.1", s.server_port, timeout=5)
+            c.request("POST", ruta, cuerpo if isinstance(cuerpo, bytes) else json.dumps(cuerpo), {"X-Jarvis": ficha})
+            r = c.getresponse()
+            d = json.loads(r.read())
+            c.close()
+            return r.status, d
+        with mock.patch.object(j, "PUERTO", s.server_port):
+            clave = pide("/api/subida/nueva", {"nombre": "a.mp4", "tam": len(self.archivo)})[1]["id"]
+            trozo = "/api/subida/trozo?id=%s&desde=" % clave
+            self.assertEqual(pide(trozo + "0", self.archivo, "mala")[0], 403)
+            self.assertEqual(pide(trozo + "0", self.archivo[:3000]), (200, {"hay": 3000}))
+            self.assertEqual(pide(trozo + "3000", self.archivo[3000:]), (200, {"hay": len(self.archivo)}))
+            self.assertEqual(pide("/api/subida/miniatura?id=" + clave, b""), (200, {"ok": True}))
+            codigo, r = pide("/api/subida/preparar", {"id": clave, "canal": "C", "titulo": "T", "ninos": False, "sintetico": False})
+            self.assertEqual((codigo, r["inicio"], self.y.sesiones), (200, None, {}))
+            self.assertEqual(pide("/api/confirmar", {"id": r["id"]})[0], 200)
+            self.assertEqual(j.ver_subidas()[0]["estado"], "subiendo")
+            self.assertEqual(pide("/api/subida/cancelar", {"id": clave})[0], 200)
+            self.assertEqual(j.ver_subidas(), [])
+
+    def test_resumen_exige_lo_necesario(self):
+        bien = self.borrador()
+        for mal, aviso in ((dict(titulo=" "), "título"), (dict(titulo="a" * 101), "100"), (dict(titulo="a<b"), "signos"), (dict(descripcion="ñ" * 2501), "larga"),
+                           (dict(ninos=None), "niños"), (dict(sintetico="no"), "IA"), (dict(canal="L"), "permiso"), (dict(canal="X"), "canal"),
+                           (dict(inicio="2020-01-01T10:00"), "margen")):
+            with self.assertRaisesRegex(j.Fallo, aviso):
+                j.preparar_subida(dict(bien, **mal))
+        self.assertIsNone(j.preparar_subida(dict(bien, inicio=None))["cuando"])
+        with self.assertRaises(j.Fallo):
+            j.nueva_subida("foto.jpg", 10)
+        with self.assertRaises(j.Fallo):
+            j.recibir_mini(bien["id"], b"GIF89a")
+        otra = j.nueva_subida("b.mov", 10)
+        with self.assertRaisesRegex(j.Fallo, "preparando"):
+            j.preparar_subida(dict(bien, id=otra))
 
 
 if __name__ == "__main__":
