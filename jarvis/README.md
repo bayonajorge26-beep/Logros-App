@@ -92,7 +92,8 @@ Lo que las APIs de Google no dan y solo está en YouTube Studio: el tiempo real 
 - **Calendario:** los cambios que pides a Jarvis los confirmas con un botón. De Google se leen este mes y los tres siguientes.
 - **Correo:** solo lectura. Jarvis ve remitente, asunto y las primeras palabras; no puede enviar, borrar ni marcar nada.
 - **Voz:** Chrome envía el audio a Google para transcribirlo mientras «Escuchar» está activo o estás dictando.
-- **YouTube:** solo lectura; no puede modificar tus vídeos.
+- **YouTube:** solo lectura, salvo que pulses **Conexiones → Permitir programar vídeos**. Con ese permiso, Jarvis solo pone o cambia la fecha de estreno de vídeos privados que ya has subido, y siempre después de que pulses **Programar**. El permiso de Google (`youtube.force-ssl`) es más amplio: también permitiría editar y borrar, pero Jarvis no lo usa para eso.
+- **Programar vídeos:** desde la ficha del vídeo, desde un día del calendario o pidiéndoselo a Jarvis. YouTube no deja programar un vídeo que ya fue público. Hay que decir cada vez si lleva contenido realista hecho con IA, porque YouTube no deja leer lo que marcaste antes. Subir archivos no está incluido.
 
 Los permisos y datos se guardan en `~/.jarvis`. Si eliges Claude como cerebro, los datos del panel, incluidos los títulos del calendario y las tareas, se envían a Claude en cada pregunta. El correo solo se envía si preguntas por él.
 

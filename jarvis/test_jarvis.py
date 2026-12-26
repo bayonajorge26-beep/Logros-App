@@ -516,5 +516,47 @@ class Pruebas(unittest.TestCase):
         self.assertEqual((j.CASA / "cuentas.json").stat().st_mode & 0o777, 0o600)
 
 
+    def test_programar_video(self):
+        j.guardar("datos.json", {"canales": {"C": {"id": "C", "nombre": "Canal", "videos": [
+            {"id": "p", "titulo": "Nuevo", "estado": "privado", "fecha": "2026-01-01T00:00:00Z"},
+            {"id": "u", "titulo": "Viejo", "estado": "público", "fecha": "2026-01-01T00:00:00Z"}]}}})
+        manana = (dt.datetime.now() + dt.timedelta(1)).strftime("%Y-%m-%dT17:00")
+        pide = {"tipo": "programar_video", "id": "p", "inicio": manana}
+        with self.assertRaisesRegex(j.Fallo, "Falta el permiso"):
+            j.preparar(pide)
+        cuentas = j.leer("cuentas.json", {})
+        cuentas["C"]["programar"] = True
+        j.guardar("cuentas.json", cuentas)
+        for mal in (dict(pide, id="u"), dict(pide, inicio="2020-01-01T10:00"), dict(pide, inicio=""), dict(pide, inicio=manana[:10] + "Tx")):
+            with self.assertRaises(j.Fallo):
+                j.preparar(mal)
+        estado = {"privacyStatus": "private", "embeddable": True, "publicStatsViewable": False, "license": "youtube",
+                  "selfDeclaredMadeForKids": False, "madeForKids": False, "uploadStatus": "processed"}
+        enviado = []
+
+        def google(cuenta, url, parametros=None, metodo="GET", cuerpo=None, token=None):
+            if metodo == "PUT":
+                enviado.append(cuerpo)
+                return {"status": cuerpo["status"]}
+            return {"items": [{"status": dict(estado)}]}
+        with mock.patch.object(j, "google", google):
+            a = j.preparar(pide)
+            self.assertEqual(a["pide"], "sintetico")
+            self.assertEqual(enviado, [])
+            with self.assertRaises(j.Fallo):  # sin contestar lo de la IA no se programa
+                j.ejecutar(a["id"])
+            j.ejecutar(a["id"], False)
+            st = enviado[0]["status"]
+            self.assertEqual((st["privacyStatus"], st["embeddable"], st["publicStatsViewable"], st["containsSyntheticMedia"]),
+                             ("private", True, False, False))
+            self.assertNotIn("uploadStatus", st)
+            v = j.leer("datos.json", {})["canales"]["C"]["videos"][0]
+            self.assertEqual((v["estado"], v["fecha"]), ("programado", st["publishAt"]))
+            estado["privacyStatus"] = "public"
+            with self.assertRaisesRegex(j.Fallo, "ya no es privado"):
+                j.ejecutar(j.preparar(pide)["id"], True)
+            self.assertEqual(len(enviado), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
