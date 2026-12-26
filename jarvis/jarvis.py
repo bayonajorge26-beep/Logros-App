@@ -749,6 +749,7 @@ def bucle():
             if toca_pensar():
                 en_segundo_plano(pensar)
             actualizar_widget()
+            actualizar_instagram()
         except Exception as e:  # el bucle tiene que sobrevivir a cualquier fallo puntual
             print("Actualización:", type(e).__name__, e, flush=True)
         time.sleep(60)
@@ -907,7 +908,7 @@ def estado_base():
     areas = leer_areas()
     d = leer("datos.json", {"canales": {}, "calendario": None})
     return {"canales": con_area([dict(c, reciente=recientes(c)) for c in d.get("canales", {}).values()], areas), "calendario": con_calendarios(d.get("calendario"), areas),
-            "correo": d.get("correo"), "enlaces": con_area(leer("enlaces.json", []), areas), "areas": areas["lista"], "carpetas": areas["carpetas"], "persona": nombre_persona(), "errores": d.get("errores", {}), "actualizado": d.get("actualizado"),
+            "instagram": ver_instagram(), "correo": d.get("correo"), "enlaces": con_area(leer("enlaces.json", []), areas), "areas": areas["lista"], "carpetas": areas["carpetas"], "persona": nombre_persona(), "errores": d.get("errores", {}), "actualizado": d.get("actualizado"),
             "actualizando": cerrojo_refresco.locked(), "tareas": con_area(tareas_de_hoy(), areas),
             "proyectos": con_area(leer("proyectos.json", []), areas),
             "cuentas": [{"id": k, "tipo": v["tipo"], "nombre": v["nombre"], "programar": bool(v.get("programar"))} for k, v in leer("cuentas.json", {}).items()],
@@ -2422,13 +2423,154 @@ def en_segundo_plano(f):
     threading.Thread(target=f, daemon=True).start()
 
 
+# ---------------------------------------------------------------- Instagram: solo leer analíticas
+# API oficial de Instagram (inicio de sesión de Instagram). La persona genera el permiso en su propia app de
+# Meta y lo pega aquí: no hace falta contraseña ni clave secreta. Se guarda en instagram.json, nunca sale del
+# Mac más que hacia Meta y el panel no lo enseña. Alfred solo hace peticiones de lectura.
+
+IG = "https://graph.instagram.com/"
+IG_VERSION = "v27.0"
+IG_DIAS = 28
+IG_TOTALES = ("reach", "views", "total_interactions", "profile_views", "accounts_engaged", "likes", "comments", "saves", "shares")
+IG_PUBLICACION = ("views", "reach", "total_interactions", "saved", "shares")
+cerrojo_ig = threading.Lock()
+
+
+def ig(ruta, permiso, **campos):
+    try:
+        return json.loads(pedir(IG + ruta + "?" + urllib.parse.urlencode(dict(campos, access_token=permiso))))
+    except Fallo as e:
+        texto = str(e).replace("Google", "Instagram").replace(permiso, "")
+        if e.codigo in (400, 401) and "access token" in texto.lower():
+            raise Fallo("Instagram ya no acepta el permiso. Genera otro y vuelve a conectarla.", 401)
+        raise Fallo(texto, e.codigo)
+    except ValueError:
+        raise Fallo("Instagram ha dado una respuesta que no entiendo.")
+
+
+def ig_metricas(ruta, permiso, metricas, fallos, **campos):
+    """Pide varias a la vez y, si Instagram rechaza alguna, una a una: así una que falte no tumba el resto."""
+    try:
+        return ig(ruta, permiso, metric=",".join(metricas), **campos).get("data", [])
+    except Fallo as e:
+        if e.codigo not in (400, 403):  # permiso caducado, límite o sin red: repetir no ayuda
+            raise
+        if len(metricas) == 1:
+            fallos[metricas[0]] = str(e)
+            return []
+    return [x for m in metricas for x in ig_metricas(ruta, permiso, (m,), fallos, **campos)]
+
+
+def ig_valor(x):
+    v = x.get("total_value", {}).get("value")
+    if v is None and x.get("values"):
+        v = x["values"][0].get("value")
+    return v if isinstance(v, (int, float)) else None
+
+
+def traer_instagram(permiso, antes):
+    yo = ig(IG_VERSION + "/me", permiso, fields="user_id,username,name,account_type,followers_count,follows_count,media_count")
+    base, fallos = "%s/%s" % (IG_VERSION, yo.get("user_id") or yo["id"]), {}
+    hoy = dt.datetime.combine(dt.date.today(), dt.time())
+    corte = lambda dias: int((hoy - dt.timedelta(days=dias)).timestamp())
+    total = lambda a, b: {x["name"]: ig_valor(x) for x in ig_metricas(
+        base + "/insights", permiso, IG_TOTALES, fallos, period="day", metric_type="total_value", since=corte(a), until=corte(b))}
+
+    def diario(metrica):
+        filas = ig_metricas(base + "/insights", permiso, (metrica,), fallos, period="day", metric_type="time_series",
+                            since=corte(IG_DIAS), until=corte(0))
+        return [{"day": v["end_time"][:10], "n": v.get("value") or 0} for x in filas for v in x.get("values", []) if v.get("end_time")]
+    ahora, previo, alcance, nuevos = total(IG_DIAS, 0), total(2 * IG_DIAS, IG_DIAS), diario("reach"), diario("follower_count")
+    campos = "id,media_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count"
+    try:
+        medios = ig(base + "/media", permiso, fields=campos + ",caption,media_product_type", limit=12)
+    except Fallo as e:
+        if e.codigo != 400:
+            raise
+        medios = ig(base + "/media", permiso, fields=campos, limit=12)
+    publicaciones = []
+    for m in medios.get("data", [])[:12]:
+        # los fallos de una publicación suelta (un álbum, una muy antigua) no se enseñan: sale sin ese dato
+        datos = {x["name"]: ig_valor(x) for x in ig_metricas("%s/%s/insights" % (IG_VERSION, m["id"]), permiso, IG_PUBLICACION, {})}
+        publicaciones.append({"id": m["id"], "texto": (m.get("caption") or "").strip()[:140], "url": m.get("permalink"), "fecha": m.get("timestamp"),
+                              "tipo": "Reel" if m.get("media_product_type") == "REELS" else {"VIDEO": "Vídeo", "CAROUSEL_ALBUM": "Carrusel"}.get(m.get("media_type"), "Foto"),
+                              "mini": m.get("thumbnail_url") or (m.get("media_url") if m.get("media_type") != "VIDEO" else None),
+                              "me_gusta": m.get("like_count"), "comentarios": m.get("comments_count"), **datos})
+    historial = dict((antes or {}).get("historial", {}), **{dt.date.today().isoformat(): yo.get("followers_count")})
+    return {"usuario": yo.get("username"), "seguidores": yo.get("followers_count"), "publicados": yo.get("media_count"),
+            "total": ahora, "antes": previo, "alcance": alcance, "nuevos": sum(x["n"] for x in nuevos) if nuevos else None,
+            "publicaciones": publicaciones, "fallos": fallos, "historial": dict(sorted(historial.items())[-400:])}
+
+
+def cambiar_ig(proyecto, con, **campos):
+    """Solo si sigue conectada con el mismo permiso: quitarla mientras se lee no la devuelve."""
+    with cerrojo:
+        cuentas = leer("instagram.json", {})
+        if cuentas.get(proyecto, {}).get("permiso") == con:
+            cuentas[proyecto].update(campos)
+            guardar("instagram.json", cuentas)
+
+
+def conectar_instagram(proyecto, permiso):
+    permiso = "".join(str(permiso or "").split())
+    if not nombre_proyecto(proyecto):
+        raise Fallo("Ese proyecto ya no existe.")
+    if not re.fullmatch(r"[\w.|%-]{40,1000}", permiso, re.ASCII):
+        raise Fallo("Eso no parece el permiso de Instagram. Cópialo entero, tal como lo da Meta.")
+    yo = ig(IG_VERSION + "/me", permiso, fields="user_id,username,account_type")
+    with cerrojo:
+        cuentas = leer("instagram.json", {})
+        vieja = cuentas.get(proyecto, {})
+        datos = vieja.get("datos") if (vieja.get("datos") or {}).get("usuario") == yo.get("username") else None
+        cuentas[proyecto] = {"permiso": permiso, "usuario": yo.get("username"), "renovado": time.time(), "caduca": time.time() + 60 * 86400, "datos": datos}
+        guardar("instagram.json", cuentas)
+    en_segundo_plano(lambda: actualizar_instagram(True))
+
+
+def quitar_instagram(proyecto):
+    with cerrojo:
+        cuentas = leer("instagram.json", {})
+        cuentas.pop(proyecto, None)
+        guardar("instagram.json", cuentas)
+
+
+def actualizar_instagram(ya=False):
+    with cerrojo_ig:
+        for proyecto, c in leer("instagram.json", {}).items():
+            permiso, t = c["permiso"], time.time()
+            # dura 60 días y se renueva solo cada semana; si falla, lo intenta otra vez al día siguiente
+            if t - c["renovado"] > 7 * 86400 and t - c.get("intento", 0) > 86400:
+                cambiar_ig(proyecto, permiso, intento=t)
+                try:
+                    r = ig("refresh_access_token", permiso, grant_type="ig_refresh_token")
+                    nuevo = r["access_token"]
+                    cambiar_ig(proyecto, permiso, permiso=nuevo, renovado=t, caduca=t + int(r.get("expires_in") or 60 * 86400))
+                    permiso = nuevo
+                except (Fallo, KeyError, TypeError, ValueError) as e:
+                    print("Instagram: no se ha renovado el permiso:", type(e).__name__, flush=True)
+            if not ya and t - c.get("leido", 0) < CADA:
+                continue
+            try:
+                cambiar_ig(proyecto, permiso, datos=traer_instagram(permiso, c.get("datos")), leido=t, bien=t, error=None)
+            except Fallo as e:
+                cambiar_ig(proyecto, permiso, leido=t, error=str(e))
+            except Exception as e:  # una respuesta rara no debe parar lo demás
+                cambiar_ig(proyecto, permiso, leido=t, error="Error inesperado: %s" % type(e).__name__)
+
+
+def ver_instagram():
+    """Lo que ve el panel: todo menos el permiso."""
+    return [dict({k: c.get(k) for k in ("usuario", "datos", "error", "bien", "caduca")}, proyecto=p, nombre=nombre_proyecto(p))
+            for p, c in leer("instagram.json", {}).items()]
+
+
 # ---------------------------------------------------------------- iPhone
 # Alfred sigue escuchando solo en 127.0.0.1. Tailscale Serve reenvía hasta aquí lo que llega
 # de los dispositivos de la persona, y el panel no queda accesible desde internet. Lo que sí es público
 # es el nombre del equipo: el certificado HTTPS lo deja en un registro abierto.
 
 AGENTE = Path.home() / "Library/LaunchAgents/local.jarvis.plist"
-SOLO_EN_EL_MAC = ("/api/credenciales", "/api/conectar", "/api/desconectar", "/api/movil", "/api/widget")
+SOLO_EN_EL_MAC = ("/api/instagram", "/api/credenciales", "/api/conectar", "/api/desconectar", "/api/movil", "/api/widget")
 
 
 def ruta_tailscale():
@@ -2699,6 +2841,7 @@ class Manejador(BaseHTTPRequestHandler):
                 elegir_cerebro(d.get("cerebro"))
             elif ruta == "/api/refrescar":
                 en_segundo_plano(refrescar)
+                en_segundo_plano(lambda: actualizar_instagram(True))
             elif ruta == "/api/credenciales":
                 guardar_cliente(d)
             elif ruta == "/api/conectar" and d.get("tipo") in PERMISOS:
@@ -2707,6 +2850,11 @@ class Manejador(BaseHTTPRequestHandler):
                 r = activar_movil(d.get("nombre")) if d.get("activar") else desactivar_movil() or r
             elif ruta == "/api/widget":
                 cambiar_widget(d.get("campos"))
+            elif ruta == "/api/instagram":
+                if d.get("quitar"):
+                    quitar_instagram(d.get("proyecto"))
+                else:
+                    conectar_instagram(d.get("proyecto"), d.get("permiso"))
             elif ruta == "/api/desconectar":
                 desconectar(d.get("id"))
             else:

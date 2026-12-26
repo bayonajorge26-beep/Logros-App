@@ -707,6 +707,90 @@ class Pruebas(unittest.TestCase):
             self.assertEqual(len(enviado), 1)
 
 
+class Instagram(unittest.TestCase):
+    """Un Instagram simulado: qué se pide, qué se guarda y que el permiso no sale nunca."""
+    PERMISO = "IGAA" + "x" * 60
+
+    def setUp(self):
+        for f in ("instagram.json", "cuentas.json"):
+            (j.CASA / f).unlink(missing_ok=True)
+        j.guardar("cuentas.json", {"C": {"tipo": "canal", "nombre": "Mi canal"}})
+        self.pedidas, self.caido, self.sin_texto = [], None, False
+        for p in (mock.patch.object(j, "pedir", self.meta), mock.patch.object(j, "en_segundo_plano", lambda f: f())):
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(lambda: [(j.CASA / f).unlink(missing_ok=True) for f in ("instagram.json", "cuentas.json")])
+
+    def meta(self, url, metodo="GET", cabeceras=None, cuerpo=None):
+        self.assertEqual(metodo, "GET")
+        u = j.urllib.parse.urlparse(url)
+        q = {k: v[0] for k, v in j.urllib.parse.parse_qs(u.query).items()}
+        self.assertEqual(u.netloc, "graph.instagram.com")
+        self.pedidas.append((u.path, q))
+        if self.caido:
+            raise self.caido
+        if u.path == "/refresh_access_token":
+            return json.dumps({"access_token": self.PERMISO + "2", "expires_in": 5184000}).encode()
+        if u.path.endswith("/me"):
+            return b'{"user_id":"77","username":"prueba","followers_count":250,"media_count":1}'
+        if u.path.endswith("/media"):
+            if self.sin_texto and "caption" in q["fields"]:
+                raise j.Fallo("(#100) caption", 400)
+            m = {"id": "m1", "media_type": "VIDEO", "permalink": "https://www.instagram.com/p/x/", "timestamp": "2026-12-20T10:00:00+0000", "like_count": 9}
+            return json.dumps({"data": [m if self.sin_texto else dict(m, caption="Hola", media_product_type="REELS")]}).encode()
+        metricas = q["metric"].split(",")
+        if "saves" in metricas and len(metricas) > 1 or metricas == ["saves"]:  # una métrica que no admite
+            raise j.Fallo("(#100) saves", 400)
+        if q.get("metric_type") == "time_series":
+            return json.dumps({"data": [{"name": metricas[0], "values": [{"value": 5, "end_time": "2026-12-20T08:00:00+0000"}, {"value": 6, "end_time": "2026-12-21T08:00:00+0000"}]}]}).encode()
+        return json.dumps({"data": [{"name": m, "total_value": {"value": 40}} if "since" in q else {"name": m, "values": [{"value": 3}]} for m in metricas]}).encode()
+
+    def test_lee_y_no_ensena_el_permiso(self):
+        j.conectar_instagram("C", " " + self.PERMISO + "\n")
+        x = j.estado()["instagram"][0]
+        d = x["datos"]
+        self.assertEqual((x["proyecto"], x["nombre"], d["usuario"], d["seguidores"], d["nuevos"], x["error"]), ("C", "Mi canal", "prueba", 250, 11, None))
+        self.assertEqual((d["total"]["reach"], d["antes"]["reach"], "saves" in d["total"], list(d["fallos"])), (40, 40, False, ["saves"]))
+        self.assertEqual(d["alcance"][1], {"day": "2026-12-21", "n": 6})
+        self.assertEqual([(p["texto"], p["tipo"], p["views"], p["me_gusta"]) for p in d["publicaciones"]], [("Hola", "Reel", 3, 9)])
+        self.assertNotIn(self.PERMISO, json.dumps(j.estado()))
+        self.assertEqual((j.CASA / "instagram.json").stat().st_mode & 0o777, 0o600)
+        j.quitar_instagram("C")
+        self.assertEqual(j.estado()["instagram"], [])
+
+    def test_sin_texto(self):
+        self.sin_texto = True
+        j.conectar_instagram("C", self.PERMISO)
+        p = j.estado()["instagram"][0]["datos"]["publicaciones"][0]
+        self.assertEqual((p["texto"], p["tipo"]), ("", "Vídeo"))
+
+    def test_renueva_y_aguanta_fallos(self):
+        j.conectar_instagram("C", self.PERMISO)
+        j.actualizar_instagram()  # recién leído y recién conectado: no pide nada
+        n = len(self.pedidas)
+        j.actualizar_instagram()
+        self.assertEqual(len(self.pedidas), n)
+        c = j.leer("instagram.json", {})
+        c["C"].update(renovado=0, leido=0)
+        j.guardar("instagram.json", c)
+        j.actualizar_instagram()
+        self.assertEqual(j.leer("instagram.json", {})["C"]["permiso"], self.PERMISO + "2")
+        self.caido = j.Fallo("Invalid OAuth access token " + self.PERMISO + "2", 400)
+        j.actualizar_instagram(True)
+        x = j.estado()["instagram"][0]
+        self.assertIn("ya no acepta", x["error"])
+        self.assertEqual(x["datos"]["seguidores"], 250)  # se queda con lo último bueno
+
+    def test_rechaza(self):
+        for proyecto, permiso in (("C", "corto"), ("C", "x" * 50 + "&a=1"), ("nada", self.PERMISO)):
+            with self.assertRaises(j.Fallo):
+                j.conectar_instagram(proyecto, permiso)
+        self.caido = j.Fallo("Invalid OAuth access token", 400)
+        with self.assertRaises(j.Fallo):
+            j.conectar_instagram("C", self.PERMISO)
+        self.assertEqual(j.leer("instagram.json", {}), {})
+
+
 class YouTubeFalso(BaseHTTPRequestHandler):
     """Lo justo de YouTube para probar las subidas: sesiones, trozos, fechas y miniaturas."""
     protocol_version = "HTTP/1.1"
