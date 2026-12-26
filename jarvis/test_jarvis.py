@@ -217,7 +217,7 @@ class Pruebas(unittest.TestCase):
     def test_respuesta_sin_claude(self):
         self.videos()
         with mock.patch.object(j, "ruta_claude", return_value=None):
-            r = j.conversar("Jarvis, ¿cómo va el vídeo de Egipto?")
+            r = j.conversar("Alfred, ¿cómo va el vídeo de Egipto?")
             self.assertEqual(r["video"], "prog")
             self.assertIn("aún no está publicado", r["respuesta"])
             self.assertIn("No hay datos de ingresos", j.conversar("¿cómo va el nuevo?")["respuesta"])
@@ -356,6 +356,32 @@ class Pruebas(unittest.TestCase):
         j.cambiar_tareas("crear", {"titulo": "Otro día", "cada": otro})
         self.assertNotIn("Otro día", j.respuesta_local("tareas de hoy", j.estado())[0])
         j.guardar("tareas.json", [])
+
+    def test_widget(self):
+        nube = j.CASA / "nube"
+        j.guardar("datos.json", {"canales": {}, "calendario": None, "correo": {"mensajes": [{"asunto": "SECRETO"}], "sin_leer": 1}})
+        j.guardar("tareas.json", [])
+        j.cambiar_tareas("crear", {"titulo": "Comprar pan", "fecha": hace(0), "hora": "10:00"})
+        j.cambiar_tareas("crear", {"titulo": "Otro día", "fecha": hace(-3)})
+        with mock.patch.object(j, "NUBE", nube):
+            with self.assertRaises(j.Fallo):
+                j.cambiar_widget(["tareas"])  # sin Scriptable
+            j.actualizar_widget()
+            nube.mkdir()
+            j.actualizar_widget()
+            self.assertEqual(list(nube.iterdir()), [])  # apagado: no se copia nada
+            j.cambiar_widget(["tareas", "inventado"])
+            d = json.loads((nube / "alfred.json").read_text("utf-8"))
+            self.assertEqual((d["tareas"], d["cuantas"]), ([{"h": "10:00", "t": "Comprar pan"}], 1))
+            self.assertEqual(set(d), {"dia", "url", "tareas", "cuantas"})  # solo lo marcado
+            self.assertNotIn("SECRETO", (nube / "alfred.json").read_text("utf-8"))
+            (nube / "Mío.js").write_text("x")
+            j.cambiar_widget([])
+            self.assertEqual([f.name for f in nube.iterdir()], ["Mío.js"])
+            (nube / "Mío.js").unlink()
+            nube.rmdir()
+        for f in ("ajustes.json", "tareas.json"):
+            (j.CASA / f).unlink()
 
     def test_secretario(self):
         for f in ("areas.json", "tareas.json", "proyectos.json", "decisiones.json", "secretario.json", "ajustes.json"):
