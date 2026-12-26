@@ -108,10 +108,12 @@ python3 -m unittest discover -s jarvis
 
 ## En el iPhone
 
-Jarvis tiene un diseño propio para el teléfono y se añade a la pantalla de inicio como una app. El iPhone llega al Mac por la red privada de [Tailscale](https://tailscale.com), gratis para uso personal. Jarvis sigue escuchando solo en `127.0.0.1` y no se publica nada en internet.
+Jarvis tiene un diseño propio para el teléfono y se añade a la pantalla de inicio como una app. El iPhone llega al Mac por la red privada de [Tailscale](https://tailscale.com), gratis para uso personal. Jarvis sigue escuchando solo en `127.0.0.1`: ni el panel ni tus datos quedan accesibles desde internet.
+
+**Lo único que se hace público es el nombre del Mac en Tailscale.** El certificado HTTPS lo deja, junto al nombre de tu red, en un [registro abierto](https://tailscale.com/kb/1153/enabling-https) del que no se puede quitar. Si lleva tu nombre, cámbialo antes de activar por uno neutro, como `jarvis-mac`, en la [lista de equipos](https://login.tailscale.com/admin/machines). Jarvis te enseña el nombre y espera tu confirmación.
 
 1. Instala Tailscale en el Mac y en el iPhone, con la misma cuenta.
 2. En Jarvis, en el Mac: **Conexiones → Jarvis en el iPhone → Activar**. La primera vez, Tailscale pide permiso en su web.
 3. Apunta con la cámara del iPhone al código QR, ábrelo en Safari y pulsa **Compartir → Añadir a pantalla de inicio**.
 
-Solo entra la cuenta de Tailscale con la que se activó. Conectar cuentas de Google se hace siempre en el Mac. El Mac tiene que estar encendido y despierto; si no lo está, el iPhone enseña lo último que cargó. Al activarlo, Jarvis arranca solo al iniciar sesión en el Mac (`~/Library/LaunchAgents/local.jarvis.plist`); **Desactivar** quita las dos cosas.
+Solo entra la cuenta de Tailscale con la que se activó. Conectar cuentas de Google se hace siempre en el Mac. El Mac tiene que estar encendido y despierto; si no lo está, el iPhone enseña lo último que cargó. Esa copia no incluye el correo y se borra desde el iPhone, en **Más → Conexiones → Borrar la copia de este iPhone**; **Desactivar** no la borra. Al activarlo, Jarvis arranca solo al iniciar sesión en el Mac (`~/Library/LaunchAgents/local.jarvis.plist`); **Desactivar** quita las dos cosas.

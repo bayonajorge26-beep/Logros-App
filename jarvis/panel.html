@@ -170,20 +170,23 @@ const hoy=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).t
 const grande=t=>`<b class="num">${esc(t)}</b>`;
 const cifra=(v,n)=>`<div>${grande(v)}<span class="chip">${esc(n)}</span></div>`;
 
-let ficha0='__FICHA__';
+let ficha0='__FICHA__',borrado=false;
+/* la copia del iPhone: solo existe allí y se puede quitar */
+const sinCopia=()=>{try{return!!localStorage.getItem('sincopia')}catch{return false}},registrar=async()=>{if(location.protocol==='https:')await navigator.serviceWorker?.register('/sw.js').catch(()=>{})};
+const limpiar=async()=>{if(!window.caches)return;for(const r of await navigator.serviceWorker?.getRegistrations()||[])await r.unregister();for(const k of await caches.keys())await caches.delete(k)};
 async function post(ruta,d={}){const va=()=>fetch('/api/'+ruta,{method:'POST',headers:{'X-Jarvis':ficha0,'Content-Type':'application/json'},body:JSON.stringify(d)});let r=await va(),j=await r.json();
   // si Jarvis se ha reiniciado, la app del iPhone sigue abierta con la ficha vieja: se renueva sola
   if(r.status===403&&/caducada/.test(j.error)){const n=(await(await fetch('/')).text()).match(/ficha0='([\w-]+)'/);if(n){ficha0=n[1];r=await va();j=await r.json()}}
   if(!r.ok)throw Error(j.error);return j}
 const falla=e=>{di(e instanceof TypeError&&/fetch|load|network/i.test(e.message)?(E.remoto?'No llego a tu Mac. Comprueba que está encendido y que Tailscale está activado en el iPhone.':'Jarvis está apagado: ábrelo otra vez desde Aplicaciones.'):e.message)};
-async function cargar(){try{const re=await fetch('/api/estado');E=await re.json();const g=re.headers.get('X-Guardado');$('lejos').classList.toggle('on',!!g);if(g)$('lejos').textContent='Sin conexión con tu Mac. Esto es lo último que vi.';if(!cargado){cargado=true;if(!E.cuentas.length&&!E.proyectos.length)vista='conexiones'}pintar()}catch(e){falla(e)}}
+async function cargar(){if(borrado)return;try{const re=await fetch('/api/estado');E=await re.json();const g=re.headers.get('X-Guardado');E.guardado=!!g;$('lejos').classList.toggle('on',!!g);if(g)$('lejos').textContent='Sin conexión con tu Mac. Esto es lo último que vi.';if(!cargado){cargado=true;if(!E.cuentas.length&&!E.proyectos.length)vista='conexiones'}pintar()}catch(e){falla(e)}}
 
 const suma=(d,k)=>d.reduce((a,x)=>a+x[k],0);
 const barras=(d,al,mini)=>{const m=Math.max(1,...d.map(x=>x.views));return `<div class="bars" style="--b:${al}px" role="img" aria-label="Vistas por día">${d.map(x=>`<i${mini?'':' tabindex="0"'} style="--h:${x.views/m*100}%" data-t="${esc(corta(x.day))}: ${num(x.views)} vistas"></i>`).join('')}</div>`+(mini?'':`<div class="eje sub"><span>${d.length?esc(corta(d[0].day)):''}</span><span class="ed">Vistas por día</span><span>${d.length?esc(corta(d.at(-1).day)):''}</span></div>`)};
 const programados=cs=>cs.flatMap(c=>c.videos.filter(v=>v.estado==='programado').map(v=>({...v,canal:c.nombre}))).sort((a,b)=>a.fecha<b.fecha?-1:1);
 const foto=v=>v.mini?`<img src="${esc(v.mini)}" alt="" loading="lazy" width="112" height="63">`:'<span class="sinf"></span>';
 const filaProx=(v,canal)=>`<li>${foto(v)}<button class="fila" data-v="${esc(v.id)}"><b>${esc(v.titulo)}</b><br><span class="sub">${esc(corta(v.fecha))}, ${esc(hora(v.fecha))}${canal?` · ${esc(v.canal)}`:''}</span></button></li>`;
-const sinCon=(n,q)=>`<p class="sub">${n} no está conectado.</p><button data-ir="conexiones">Conectar ${q}</button>`;
+const sinCon=(n,q)=>E.guardado&&n==='Gmail'?'<p class="sub">El correo solo se ve con conexión: no se guarda en el iPhone.</p>':`<p class="sub">${n} no está conectado.</p><button data-ir="conexiones">Conectar ${q}</button>`;
 const ps=()=>[...E.canales,...E.proyectos];
 const filaTarea=(t,pos,_,etq=true)=>{const id='t'+(etq?'a':'b')+'-'+t.id,p=etq&&(ps().find(p=>p.id===t.proyecto)||vista==='tareas'&&E.areas.find(a=>a.id===t.area)),cu=t.cada?repite(t):t.hecha||!t.fecha?'':t.fecha<hoy()?'Atrasada, era para el '+corta(t.fecha):t.fecha>hoy()?corta(t.fecha):'',su=[t.hora,cu,p&&p.nombre].filter(Boolean).map(esc).join(' · '),mv=!t.hecha&&!t.cada&&pos;return `<li><input type="checkbox" id="${esc(id)}" data-t="${esc(t.id)}"${t.hecha?' checked':''}><span><label for="${esc(id)}" class="${t.hecha?'done':''}">${esc(t.titulo)}</label>${su?`<br><span class="sub">${su}</span>`:''}</span>${pos===1&&!t.hecha?`<button class="est1" data-top="${esc(t.id)}" aria-pressed="${t.top}" aria-label="Prioridad: ${esc(t.titulo)}" title="Marcar como prioridad">${t.top?'★':'☆'}</button>`:''}${mv===1?`<button class="link" data-pos="${esc(t.id)}" data-a="${masDias(hoy(),1)}">A mañana</button>`:mv===2?`<button class="link" data-pos="${esc(t.id)}" data-a="${hoy()}">A hoy</button>`:''}<button class="link" data-b="${esc(t.id)}" aria-label="Borrar ${esc(t.titulo)}">Borrar</button></li>`};
 const isoL=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10),diaL=s=>s.length===10?s:isoL(new Date(s)),masDias=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return isoL(d)};
@@ -231,7 +234,7 @@ function atencion(cs){
   return [...(cs?[]:Object.entries(E.errores)).map(([k,v])=>`<li><i class="p mal"></i><button class="fila" data-ir="conexiones"><b>${esc(k)}</b><br><span class="sub">${esc(v)}</span></button></li>`),
     ...(cs||E.canales).flatMap(c=>c.videos.filter(v=>v.estado==='público'&&v.consejos.length)).sort((a,b)=>a.fecha<b.fecha?1:-1).slice(0,6).map(v=>`<li>${foto(v)}<button class="fila" data-v="${esc(v.id)}"><b>${esc(v.titulo)}</b><br><span class="sub">${esc(v.consejos[0])}</span></button></li>`)];
 }
-let avisoMovil='';
+let avisoMovil='',nombreMovil='';
 const cortita=(t,k='h')=>`<input type="checkbox" id="${k}-${esc(t.id)}" data-t="${esc(t.id)}"${t.hecha?' checked':''}><label for="${k}-${esc(t.id)}" class="${t.hecha?'done':''}" style="flex:1">${esc(t.titulo)}</label>`;
 function plan(){ // todo lo de hoy por franjas: estrenos, citas y tareas
   const h=hoy(),x=[...programados(E.canales).filter(v=>diaL(v.fecha)===h).map(v=>({h:hora(v.fecha),k:'--ice',f:`<button class="fila" data-v="${esc(v.id)}"><b>${esc(v.titulo)}</b><br><span class="sub">Estreno en ${esc(v.canal)}</span></button>`})),
@@ -434,7 +437,7 @@ function conexiones(ca){
   const G0=!E.remoto,una=a=>`<li><i class="p ${E.errores[a.nombre]?'mal':'ok'}"></i><span>${esc(a.nombre)}${E.errores[a.nombre]?`<br><span class="sub">${esc(E.errores[a.nombre])}</span>`:''}</span>${G0?`<button class="link" data-des="${esc(a.id)}">Desconectar</button>`:''}</li>`;
   const cx=(i,n,txt,as,bot)=>{const er=as.some(a=>E.errores[a.nombre]);return `<section class="c4 cx"><h2>${ic(i)}${n}<span class="et ${er?'mal':as.length?'ok':''}">${er?'Con problemas':as.length?'Conectado':'Sin conectar'}</span></h2><p class="sub">${txt}</p>${as.length?`<ul style="width:100%">${as.map(una).join('')}</ul>`:''}${G0?`<div class="row">${bot}</div>`:as.length?'':'<p class="sub">Se conecta desde Jarvis en el Mac.</p>'}</section>`};
   const per=(as)=>!as.length||as.some(a=>E.errores[a.nombre])?`<button data-con="personal"${G?'':' disabled'}>Conectar Gmail y Calendar</button>`:'';
-  const M=E.movil||{},iph=E.remoto?'':`<section class="c6 cx"><h2>${ic('tel')}Jarvis en el iPhone<span class="et ${M.url?'ok':''}">${M.url?'Activado':'Sin activar'}</span></h2>${M.url?`<div style="display:flex;gap:16px;align-items:center"><img src="/qr.png" alt="Código QR con la dirección de Jarvis" style="width:124px;height:124px;background:#fff;padding:6px"><p class="sub" style="margin:0">Apunta aquí con la cámara del iPhone y ábrelo en Safari. Después, <b>Compartir → Añadir a pantalla de inicio</b>.<br><br>${esc(M.url)}</p></div><p class="sub" style="margin:0">El Mac tiene que estar encendido y despierto. Con el Mac apagado verás lo último que cargó.</p>`:avisoMovil?`<p class="sub">Tailscale te pide un permiso, solo una vez. Acéptalo en su web y vuelve a pulsar Activar.</p><p><a href="${esc(avisoMovil)}" target="_blank" rel="noopener">Dar permiso en Tailscale</a></p>`:`<p class="sub">Solo lo verán tus dispositivos, por la red privada y gratuita de Tailscale. Nada se publica en internet. Al activarlo, Jarvis arrancará solo cuando enciendas el Mac.</p>${M.tailscale?'':'<p style="margin:0"><a href="https://tailscale.com/download/mac" target="_blank" rel="noopener">Instalar Tailscale en este Mac</a></p>'}`}<div class="row">${M.url?'<button data-movil="0">Desactivar</button>':`<button data-movil="1"${M.tailscale?'':' disabled'}>Activar</button>`}</div></section>`;
+  const M=E.movil||{},iph=E.remoto?`<section class="c6 cx"><h2>${ic('tel')}Copia en este iPhone</h2><p class="sub">${sinCopia()?'No se guarda nada en este iPhone. Sin conexión con el Mac, Jarvis no se abrirá.':'Jarvis guarda aquí lo último que has visto, para abrirse con el Mac apagado. El correo nunca se guarda.'}</p><div class="row"><button data-copia="${sinCopia()?1:0}">${sinCopia()?'Volver a guardar la copia':'Borrar la copia de este iPhone'}</button></div></section>`:`<section class="c6 cx"><h2>${ic('tel')}Jarvis en el iPhone<span class="et ${M.url?'ok':''}">${M.url?'Activado':'Sin activar'}</span></h2>${M.url?`<div style="display:flex;gap:16px;align-items:center"><img src="/qr.png" alt="Código QR con la dirección de Jarvis" style="width:124px;height:124px;background:#fff;padding:6px"><p class="sub" style="margin:0">Apunta aquí con la cámara del iPhone y ábrelo en Safari. Después, <b>Compartir → Añadir a pantalla de inicio</b>.<br><br>${esc(M.url)}</p></div><p class="sub" style="margin:0">El Mac tiene que estar encendido y despierto. Con el Mac apagado verás lo último que cargó. Desactivar no borra esa copia: bórrala antes en el iPhone, en Más → Conexiones.</p>`:nombreMovil&&!avisoMovil?`<p class="sub"><b>Este nombre quedará para siempre en un registro público de internet:</b><br>${esc(nombreMovil)}<br><br>Es el nombre de tu Mac en Tailscale. Tus datos no se publican. Si lleva tu nombre, cámbialo antes por otro, como jarvis-mac, y pulsa Comprobar otra vez.</p><p><a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">Cambiar el nombre en Tailscale</a></p>`:avisoMovil?`<p class="sub">Tailscale te pide un permiso, solo una vez. Acéptalo en su web y vuelve a pulsar Activar.</p><p><a href="${esc(avisoMovil)}" target="_blank" rel="noopener">Dar permiso en Tailscale</a></p>`:`<p class="sub">Solo lo verán tus dispositivos, por la red privada de Tailscale. Lo único que queda público es el nombre del Mac, y te lo enseño antes de activarlo. Al activarlo, Jarvis arrancará solo cuando enciendas el Mac.</p>${M.tailscale?'':'<p style="margin:0"><a href="https://tailscale.com/download/mac" target="_blank" rel="noopener">Instalar Tailscale en este Mac</a></p>'}`}<div class="row">${M.url?'<button data-movil="0">Desactivar</button>':`${nombreMovil&&!avisoMovil?'<button data-renombre>Comprobar otra vez</button>':''}<button data-movil="1"${M.tailscale?'':' disabled'}>${nombreMovil&&!avisoMovil?'Activar con ese nombre':'Activar'}</button>`}</div></section>`;
   $('cxs').innerHTML=cx('play','YouTube','Analíticas de tus canales. Solo lectura.',ac('canal'),`<button data-con="canal"${G?'':' disabled'}>Añadir canal</button>`)+cx('correo','Gmail','Tus correos sin leer. Solo lectura.',ac('correo'),per(ac('correo')))+cx('cal','Google Calendar','Tu agenda. Jarvis propone los cambios y tú los confirmas.',ac('calendario'),per(ac('calendario')))
     +iph+`<section class="c6 cx"><h2>${ic('enchufe')}Cualquier otra web</h2><p class="sub">Canva, Drive, tu tienda… Guárdalas como accesos en Hoy o dentro de cada proyecto. No necesitan permiso.</p><div class="row"><button data-ir="hoy" data-abre="dia">Ir a Accesos</button></div></section>`;
   const ops=[['auto','Automático (modelo local; si no hay, Claude)'],...E.modelos.map(m=>['local:'+m,m+' (en este Mac)']),...(E.claude?[['claude','Claude (tu plan)']]:[]),['datos','Sin IA, solo cálculos']];if(E.cerebro&&!ops.some(o=>o[0]===E.cerebro))ops.push([E.cerebro,E.cerebro.replace('local:','')+' (no disponible)']);
@@ -498,6 +501,8 @@ document.addEventListener('click',e=>{
   else if(t.be)post('enlaces',{que:'borrar',id:t.be}).then(cargar).catch(falla);
   else if(t.idea)preguntar(t.idea);
   else if(e.target.closest('[data-hoja]')){const h=e.target.closest('[data-hoja]').dataset.hoja;hoja(document.body.classList.contains(h)?'':h);if(h==='buscando')$('bus').focus()}
+  else if('renombre'in t){nombreMovil='';movil(e.target,true)}
+  else if(t.copia)copia(t.copia==='1');
   else if(t.movil)movil(e.target,t.movil==='1');
   else if(ir){hoja('');if(ir.dataset.abre)abiertos.add(ir.dataset.abre);vista=ir.dataset.ir;abierta=null;pintar();ficha();scrollTo(0,0)}
   else if(v){hoja('');abierta=v.dataset.v;ficha();$('ficha').scrollIntoView({block:'center'})}
@@ -526,7 +531,13 @@ for(const x of['mouseover','mouseout','focusin'])document.addEventListener(x,mar
 $('velo').onclick=()=>hoja('');$('act2').onclick=()=>{hoja('');$('act').click()};
 /* el teclado del iPhone tapa lo que está fijo abajo */
 if(window.visualViewport){const kb=()=>document.body.style.setProperty('--kb',tel.matches?Math.max(0,innerHeight-visualViewport.height-visualViewport.offsetTop)+'px':'0px');visualViewport.addEventListener('resize',kb);visualViewport.addEventListener('scroll',kb)}
-async function movil(b,on){b.disabled=true;b.textContent=on?'Activando…':'Quitando…';try{const r=await post('movil',{activar:on});if(r.permiso){avisoMovil=r.permiso}else avisoMovil='';antes='';await cargar()}catch(x){falla(x)}antes='';pintar()}
+async function copia(si){
+  try{si?localStorage.removeItem('sincopia'):localStorage.setItem('sincopia','1')}catch{}
+  if(si){await registrar();antes='';return pintar()}
+  borrado=true;await limpiar();
+  try{await fetch('/api/estado',{cache:'no-store'});await limpiar();location.reload()}catch{di('Copia borrada. Ya puedes cerrar Jarvis.')}
+}
+async function movil(b,on){b.disabled=true;b.textContent=on?'Activando…':'Quitando…';try{const r=await post('movil',{activar:on,nombre:nombreMovil});if(r.nombre)nombreMovil=r.nombre;else if(r.permiso){avisoMovil=r.permiso}else avisoMovil='';antes='';await cargar()}catch(x){falla(x)}antes='';pintar()}
 $('act').onclick=async()=>{try{await post('refrescar');setTimeout(cargar,500)}catch(e){falla(e)}};
 const proy=async(d,luego)=>{try{const r=await post('proyectos',{id:vista,...d});luego?.(r);cargar()}catch(e){falla(e)}};
 $('nc').onsubmit=e=>{e.preventDefault();proy({que:'cifra',nombre:$('cn').value,valor:$('cv').value},()=>{$('cn').value=$('cv').value=''})};
@@ -544,6 +555,6 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')$('hallado').hidden=
 
 const h=decodeURIComponent(location.hash);if(h.startsWith('#ok-'))di(h.slice(4)+' conectado. Estoy leyendo los datos.');else if(h.startsWith('#error-')){di(h.slice(7));vista='conexiones'}
 if(h)history.replaceState(null,'','/');
-if(location.protocol==='https:')navigator.serviceWorker?.register('/sw.js').catch(()=>{});
+sinCopia()?limpiar():registrar();
 cargar();setInterval(()=>{if(E.actualizando||Date.now()%60000<5000)cargar()},5000);
 }</script></body></html>

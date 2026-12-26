@@ -405,11 +405,14 @@ class Pruebas(unittest.TestCase):
             with mock.patch.object(j, "tailscale", side_effect=[(0, '{"BackendState": "NeedsLogin"}')]):
                 with self.assertRaises(j.Fallo):
                     j.activar_movil()
+            with mock.patch.object(j, "tailscale", side_effect=[(0, estado)]) as t:
+                self.assertEqual(j.activar_movil(), {"nombre": "mac.red.ts.net"})  # antes de publicar el nombre, avisa
+                self.assertEqual(t.call_count, 1)
             with mock.patch.object(j, "tailscale", side_effect=[(0, estado), (None, "visit:\n https://login.tailscale.com/f/serve?node=1\n")]):
-                self.assertEqual(j.activar_movil(), {"permiso": "https://login.tailscale.com/f/serve?node=1"})
+                self.assertEqual(j.activar_movil("mac.red.ts.net"), {"permiso": "https://login.tailscale.com/f/serve?node=1"})
             self.assertFalse(agente.exists())
             with mock.patch.object(j, "tailscale", side_effect=[(0, estado), (0, "ok")]) as t:
-                self.assertEqual(j.activar_movil(), {"url": "https://mac.red.ts.net"})
+                self.assertEqual(j.activar_movil("mac.red.ts.net"), {"url": "https://mac.red.ts.net"})
                 self.assertEqual(t.call_args[0], ("serve", "--bg", str(j.PUERTO)))
             self.assertTrue(agente.exists())
             with mock.patch.object(j, "tailscale", return_value=(0, "")):

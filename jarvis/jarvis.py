@@ -1478,7 +1478,8 @@ def en_segundo_plano(f):
 
 # ---------------------------------------------------------------- iPhone
 # Jarvis sigue escuchando solo en 127.0.0.1. Tailscale Serve reenvía hasta aquí lo que llega
-# de los dispositivos de la persona, y nunca lo publica en internet.
+# de los dispositivos de la persona, y el panel no queda accesible desde internet. Lo que sí es público
+# es el nombre del equipo: el certificado HTTPS lo deja en un registro abierto.
 
 AGENTE = Path.home() / "Library/LaunchAgents/local.jarvis.plist"
 SOLO_EN_EL_MAC = ("/api/credenciales", "/api/conectar", "/api/desconectar", "/api/movil")
@@ -1504,7 +1505,7 @@ def tailscale(*orden, espera=20):
         return 1, str(e)
 
 
-def activar_movil():
+def activar_movil(nombre_visto=None):
     if not ruta_tailscale():
         raise Fallo("Primero instala Tailscale en este Mac.")
     _, texto = tailscale("status", "--json")
@@ -1516,6 +1517,8 @@ def activar_movil():
         s = {}
     if s.get("BackendState") != "Running" or not host or not cuenta:
         raise Fallo("Abre Tailscale en este Mac e inicia sesión. Después, vuelve a pulsar Activar.")
+    if nombre_visto != host:  # el certificado lo hace público y no se puede retirar: primero se enseña
+        return {"nombre": host}
     codigo, texto = tailscale("serve", "--bg", str(PUERTO))
     permiso = re.search(r"https://login\.tailscale\.com/\S+", texto)
     if codigo != 0:
@@ -1586,14 +1589,14 @@ MANIFIESTO = {"name": "Jarvis", "short_name": "Jarvis", "lang": "es", "start_url
               "background_color": "#07080d", "theme_color": "#07080d",
               "icons": [{"src": "/icono-%d.png" % n, "sizes": "%dx%d" % (n, n), "type": "image/png"} for n in (192, 512)]}
 
-# En el iPhone guarda lo último que vio, para poder consultarlo con el Mac apagado
-TRABAJADOR = """const C='jarvis-1';
+# En el iPhone guarda lo último que vio, para poder consultarlo con el Mac apagado. El correo nunca se guarda.
+TRABAJADOR = """const C='jarvis-2';
 self.addEventListener('install',()=>self.skipWaiting());
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
   if(e.request.method!=='GET'||u.origin!==location.origin)return;
   e.respondWith((async()=>{const c=await caches.open(C),corte=new AbortController(),t=u.pathname==='/'||u.pathname==='/api/estado'?setTimeout(()=>corte.abort(),7000):0;
-    try{const r=await fetch(e.request.url,{signal:corte.signal});clearTimeout(t);if(r.ok)await c.put(e.request.url,r.clone());return r}
+    try{const r=await fetch(e.request.url,{signal:corte.signal});clearTimeout(t);if(r.ok){if(u.pathname==='/api/estado'){const j=await r.clone().json();delete j.correo;await c.put(e.request.url,new Response(JSON.stringify(j),{headers:{'Content-Type':'application/json'}}))}else await c.put(e.request.url,r.clone())}return r}
     catch(x){clearTimeout(t);const g=await c.match(e.request.url);if(!g)throw x;const h=new Headers(g.headers);h.set('X-Guardado','1');return new Response(g.body,{status:200,headers:h})}})())});
 """
 
@@ -1719,7 +1722,7 @@ class Manejador(BaseHTTPRequestHandler):
             elif ruta == "/api/conectar" and d.get("tipo") in PERMISOS:
                 r = {"url": empezar_oauth(d["tipo"])}
             elif ruta == "/api/movil":
-                r = activar_movil() if d.get("activar") else desactivar_movil() or r
+                r = activar_movil(d.get("nombre")) if d.get("activar") else desactivar_movil() or r
             elif ruta == "/api/desconectar":
                 desconectar(d.get("id"))
             else:
