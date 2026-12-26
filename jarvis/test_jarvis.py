@@ -885,6 +885,19 @@ class Subidas(unittest.TestCase):
         j.paso_subida(s)
         self.assertEqual((self.y.videos, j.ver_subidas(), list((j.CASA / "subidas").iterdir())), ({}, [], []))
 
+    def test_borrador_abandonado_se_borra_en_marcha(self):
+        viejo, nuevo = self.borrador()["id"], self.borrador()["id"]
+        j.cambiar_subida(viejo, creado=j.time.time() - 2 * 86400)
+
+        class Fin(Exception):
+            pass
+        with mock.patch.object(j.hay_subidas, "wait", side_effect=[None, Fin]), self.assertRaises(Fin):
+            j.cambiar_subida(nuevo, creado=j.time.time())
+            j.bucle_subidas()
+        self.assertFalse(j.ruta_subida(viejo).exists())
+        self.assertTrue(j.ruta_subida(nuevo).exists())
+        j.cancelar_subida(nuevo)
+
     def test_rutas(self):
         s = ThreadingHTTPServer(("127.0.0.1", 0), j.Manejador)
         threading.Thread(target=s.serve_forever, daemon=True).start()

@@ -2241,7 +2241,7 @@ def paso_subida(s):
 
 
 def limpiar_subidas():
-    """Al arrancar: fuera los borradores que no se terminaron y las subidas hechas hace más de una semana."""
+    """Fuera los borradores de hace más de un día y las subidas hechas hace más de una semana."""
     with cerrojo_subidas:
         todas = leer("subidas.json", [])
         quedan = [s for s in todas if s["estado"] not in ("borrador", "hecha") or time.time() - s["creado"] < (86400 if s["estado"] == "borrador" else 7 * 86400)]
@@ -2253,9 +2253,9 @@ def limpiar_subidas():
 
 
 def bucle_subidas():
-    limpiar_subidas()
     while True:
         hay_subidas.clear()
+        limpiar_subidas()
         vivas = [s for s in leer("subidas.json", []) if s["estado"] in ("subiendo", "fecha", "miniatura")]
         listas = [s for s in vivas if s.get("espera", 0) <= time.time()]
         if listas:
