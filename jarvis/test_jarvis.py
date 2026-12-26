@@ -357,6 +357,46 @@ class Pruebas(unittest.TestCase):
         self.assertNotIn("Otro día", j.respuesta_local("tareas de hoy", j.estado())[0])
         j.guardar("tareas.json", [])
 
+    def test_inicio_decisiones_y_negocios(self):
+        for f in ("areas.json", "tareas.json", "proyectos.json", "decisiones.json"):
+            (j.CASA / f).unlink(missing_ok=True)
+        self.assertEqual([j.numero(x) for x in ("1.340,50 €", "340 €", "-5 %", "nada")], [1340.5, 340, -5, None])
+        v = lambda i, estado, dias, consejos=(): {"id": i, "titulo": i, "estado": estado, "consejos": list(consejos),
+                                                  "fecha": hace(dias) + "T10:00:00Z"}
+        canal = {"id": "C", "nombre": "Canal", "reciente": None, "dias": [{"views": 10}] * 28 + [{"views": 5}] * 28,
+                 "videos": [v("n", "público", 5, ["CTR 2 % frente a tu 4 % habitual: cambiaría miniatura."]),
+                            v("viejo", "público", 50, ["CTR 1 % frente a tu 4 % habitual: cambiaría miniatura."])]}
+        base = lambda: dict(j.estado_base(), canales=[canal], errores={}, calendario=None)
+        p = j.cambiar_proyectos("crear", {"nombre": "Tienda"})
+        for x in ("100 €", "150 €"):
+            j.cambiar_proyectos("cifra", {"id": p, "nombre": "Ventas", "valor": x})
+        filas = j.negocios(base())
+        self.assertEqual([(f["estado"], f["cambio"], f["cifra"]) for f in filas],
+                         [("mal", -50, "140 vistas"), ("bien", 50, "Ventas: 150 €")])
+        ids = [d["id"] for d in j.decisiones(base())]
+        self.assertEqual(ids, ["ctr-n", "prog-C-" + hace(5)])
+        r = j.resumen(base(), filas, ids)
+        self.assertEqual(r, {"bien": "Tienda sube un 50\u00a0%.", "mal": "Canal baja un 50\u00a0% en 28 días.", "hoy": "Hoy tienes 2 decisiones."})
+        # las apuntadas: sí crea la tarea, mañana la esconde un día, no la quita
+        j.guardar("datos.json", {"canales": {}, "calendario": None})
+        j.cambiar_decisiones("crear", {"texto": "¿Abrir la tienda?"})
+        d = j.estado()["decisiones"][0]
+        j.cambiar_decisiones("manana", d)
+        self.assertEqual(j.estado()["decisiones"], [])
+        g = j.leer("decisiones.json", {})
+        j.guardar("decisiones.json", dict(g, vistas={d["id"]: hace(0)}))
+        j.cambiar_decisiones("si", d)
+        self.assertEqual([(t["titulo"], t["fecha"]) for t in leidas()], [("Abrir la tienda", hace(0))])
+        self.assertEqual((j.estado()["decisiones"], j.leer("decisiones.json", {})["vistas"]), ([], {}))
+        with self.assertRaises(j.Fallo):
+            j.cambiar_decisiones("si", d)
+        # una tarea muy atrasada: no la borra, le quita la fecha
+        j.cambiar_tareas("fecha", {"id": leidas()[0]["id"], "fecha": hace(4)})
+        j.cambiar_decisiones("no", j.estado()["decisiones"][0])
+        self.assertEqual((leidas()[0]["fecha"], j.estado()["decisiones"]), (None, []))
+        for f in ("areas.json", "tareas.json", "proyectos.json", "decisiones.json", "datos.json"):
+            (j.CASA / f).unlink(missing_ok=True)
+
     def test_carpetas(self):
         for f in ("areas.json", "tareas.json", "enlaces.json", "proyectos.json"):
             (j.CASA / f).unlink(missing_ok=True)

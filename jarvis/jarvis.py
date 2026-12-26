@@ -860,7 +860,7 @@ def cambiar_areas(que, datos):
         guardar("areas.json", {"lista": lista, "carpetas": carpetas, "de": de})
 
 
-def estado():
+def estado_base():
     areas = leer_areas()
     d = leer("datos.json", {"canales": {}, "calendario": None})
     return {"canales": con_area([dict(c, reciente=recientes(c)) for c in d.get("canales", {}).values()], areas), "calendario": d.get("calendario"),
@@ -871,6 +871,165 @@ def estado():
             "credenciales": (CASA / "cliente.json").exists(), "claude": bool(ruta_claude()),
             "modelos": modelos_locales(), "cerebro": leer("ajustes.json", {}).get("cerebro", "auto"),
             "cerebro_activo": cerebro()}
+
+
+# ---------------------------------------------------------------- inicio: resumen, decisiones y negocios
+
+def dia_corto(iso):
+    d = dt.date.fromisoformat((hora_local(iso) if "T" in iso else iso)[:10])
+    dias = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+    meses = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+    n = (d - dt.date.today()).days
+    return {0: "hoy", 1: "mañana"}.get(n) or "%s, %d %s" % (dias[d.weekday()], d.day, meses[d.month - 1])
+
+
+def numero(texto):
+    """'1.340,50 €' -> 1340.5; None si no hay ninguna cifra."""
+    m = re.search(r"-?\d[\d.]*(?:,\d+)?", str(texto))
+    return float(m[0].rstrip(".").replace(".", "").replace(",", ".")) if m else None
+
+
+def negocios(e):
+    """Una línea por canal y por proyecto de Business: cifra, cambio, estado y siguiente paso."""
+    hoy, salida = dt.date.today().isoformat(), []
+
+    def cambio(ahora, antes):
+        return round((ahora - antes) / abs(antes) * 100) if antes else None
+
+    def fila(x, cifra, pct, base, siguiente, estado=None):
+        if not estado:
+            estado = "igual" if pct is None or -15 < pct < 10 else "bien" if pct >= 10 else "mal"
+        salida.append({"id": x["id"], "nombre": x["nombre"], "cifra": cifra, "cambio": pct, "base": base,
+                       "siguiente": siguiente, "estado": estado})
+
+    def pendiente(x):
+        t = sorted((t for t in e["tareas"] if t.get("proyecto") == x["id"] and not t["hecha"]),
+                   key=lambda t: (not t["top"], t["fecha"] or "9", t["hora"] or "99"))
+        return t[0]["titulo"] if t else None
+
+    for c in e["canales"]:
+        vistas = [d["views"] for d in c["dias"]]
+        ahora, antes = sum(vistas[-28:]), sum(vistas[-56:-28])
+        estrenos = sorted(v["fecha"] for v in c["videos"] if v["estado"] == "programado")
+        publico = any(v["estado"] == "público" for v in c["videos"])
+        siguiente = "Estreno: " + dia_corto(estrenos[0]) if estrenos else pendiente(c) or "Nada programado"
+        fila(c, miles(ahora) + " vistas", cambio(ahora, antes) if len(vistas) >= 56 else None, "28 días", siguiente,
+             "mal" if c["nombre"] in e["errores"] else None if publico else "espera")
+    hay_business = any(a["id"] == "a-business" for a in e["areas"])
+    for p in e["proyectos"]:
+        if hay_business and p["area"] != "a-business":
+            continue
+        k, v = next(iter(p["cifras"].items()), (None, []))
+        n = [numero(x["valor"]) for x in v[-2:]]
+        pct = cambio(n[1], n[0]) if len(n) == 2 and None not in n else None
+        vencida = any(t.get("proyecto") == p["id"] and not t["hecha"] and (t["fecha"] or "9") < hoy for t in e["tareas"])
+        fila(p, "%s: %s" % (k, v[-1]["valor"]) if v else "Sin cifra", pct, "última cifra", pendiente(p) or "Sin siguiente paso",
+             "mal" if vencida else None)
+    return salida
+
+
+def decisiones(e):
+    """Lo que apunta la persona y lo que Jarvis detecta con reglas, sin IA. Cada una lleva la tarea que crearía un sí."""
+    d = leer("decisiones.json", {"mias": [], "vistas": {}})
+    hoy, salida = dt.date.today(), []
+
+    def pon(clave, pregunta, detalle, tarea, **mas):
+        salida.append(dict({"id": clave, "pregunta": pregunta, "detalle": detalle, "tarea": tarea, "proyecto": None}, **mas))
+
+    for m in d["mias"]:
+        pon("mia-" + m["id"], m["texto"], "La apuntaste tú", m["texto"].strip("¿? "), mia=True)
+    videos = [(c, v) for c in e["canales"] for v in c["videos"] if v["estado"] == "público"
+              and (hoy - dt.date.fromisoformat(v["fecha"][:10])).days <= 30]
+    for c, v in sorted(videos, key=lambda x: x[1]["fecha"], reverse=True):
+        t = v["titulo"][:80]
+        for consejo in v["consejos"]:
+            dato = consejo.split(":")[0]
+            if consejo.startswith("CTR"):
+                pon("ctr-" + v["id"], "¿Cambiar la miniatura y el título de «%s»?" % t, dato,
+                    "Cambiar miniatura y título de «%s»" % t, proyecto=c["id"], video=v["id"])
+            elif consejo.startswith("Retención"):
+                pon("ret-" + v["id"], "¿Revisar el arranque de «%s»?" % t, dato,
+                    "Revisar el arranque de «%s»" % t, proyecto=c["id"], video=v["id"])
+    for c in e["canales"]:
+        publicos = sorted(v["fecha"] for v in c["videos"] if v["estado"] == "público")
+        if publicos and not any(v["estado"] == "programado" for v in c["videos"]):
+            pon("prog-%s-%s" % (c["id"], publicos[-1][:10]), "¿Programar el siguiente vídeo de %s?" % c["nombre"],
+                "No hay ninguno en cola", "Programar el siguiente vídeo de %s" % c["nombre"], proyecto=c["id"])
+    for t in e["tareas"]:
+        if not t["hecha"] and t["fecha"] and (hoy - dt.date.fromisoformat(t["fecha"])).days >= 3:
+            pon("tarea-%s-%s" % (t["id"], t["fecha"]), "¿Sigue en pie «%s»?" % t["titulo"][:80],
+                "Lleva %d días de retraso" % (hoy - dt.date.fromisoformat(t["fecha"])).days, None, mueve=t["id"])
+    vistas = d["vistas"]
+    return [x for x in salida if x["id"] not in vistas or (vistas[x["id"]] or "9") <= hoy.isoformat()]
+
+
+def cambiar_decisiones(que, datos):
+    if que == "crear":
+        texto = str(datos.get("texto", "")).strip()[:200]
+        if not texto:
+            raise Fallo("Escribe la decisión.")
+        with cerrojo:
+            d = leer("decisiones.json", {"mias": [], "vistas": {}})
+            d["mias"].append({"id": secrets.token_urlsafe(6), "texto": texto})
+            guardar("decisiones.json", d)
+        return
+    x = next((x for x in decisiones(estado_base()) if x["id"] == datos.get("id")), None)
+    if not x or que not in ("si", "no", "manana"):
+        raise Fallo("Esa decisión ya no está pendiente.")
+    hoy = dt.date.today()
+    if x.get("mueve") and que != "manana":  # sí: pasa a hoy; no: se queda en la lista, sin fecha
+        cambiar_tareas("fecha", {"id": x["mueve"], "fecha": hoy.isoformat() if que == "si" else None})
+    elif que == "si":
+        cambiar_tareas("crear", {"titulo": x["tarea"], "proyecto": x["proyecto"], "fecha": hoy.isoformat()})
+    with cerrojo:
+        d = leer("decisiones.json", {"mias": [], "vistas": {}})
+        if x.get("mia") and que != "manana":
+            d["mias"] = [m for m in d["mias"] if "mia-" + m["id"] != x["id"]]
+            d["vistas"].pop(x["id"], None)
+        else:  # la fecha dice cuándo vuelve; sin fecha, no vuelve
+            d["vistas"][x["id"]] = (hoy + dt.timedelta(1)).isoformat() if que == "manana" else None
+        guardar("decisiones.json", d)
+
+
+def resumen(e, filas, pendientes):
+    """El día en tres frases como mucho: lo que va bien, lo que va mal y lo que toca hoy."""
+    hoy, ahora = dt.date.today().isoformat(), dt.datetime.now().strftime("%H:%M")
+    bien = max((f for f in filas if f["estado"] == "bien"), key=lambda f: f["cambio"], default=None)
+    mal = min((f for f in filas if f["estado"] == "mal"), key=lambda f: f["cambio"] or 0, default=None)
+    frases = {"bien": None, "mal": None}
+    en28 = lambda f: " en 28 días" if f["base"] == "28 días" else ""
+    if bien:
+        frases["bien"] = "%s sube un %d\u00a0%%%s." % (bien["nombre"], bien["cambio"], en28(bien))
+    else:
+        c = max((c for c in e["canales"] if c["reciente"]), key=lambda c: c["reciente"]["vistas"], default=None)
+        if c and c["reciente"]["vistas"]:
+            r = c["reciente"]
+            frases["bien"] = "%s suma %s %s en las últimas %d horas." % (
+                c["nombre"], miles(r["vistas"]), "vista" if r["vistas"] == 1 else "vistas", max(1, round(r["horas"])))
+    if mal:
+        frases["mal"] = ("%s baja un %d\u00a0%%%s." % (mal["nombre"], -mal["cambio"], en28(mal)) if (mal["cambio"] or 0) < 0
+                         else "%s necesita atención." % mal["nombre"])
+    cuantos = lambda n, uno, varios: "%d %s" % (n, uno if n == 1 else varios)
+    tareas = sum(1 for t in e["tareas"] if not t["hecha"] and (
+        t["cada"] == "dia" or str(dt.date.today().weekday()) in t["cada"] if t["cada"] else t["fecha"] and t["fecha"] <= hoy))
+    cosas = [cuantos(len(pendientes), "decisión", "decisiones")] if pendientes else []
+    cosas += [cuantos(tareas, "tarea", "tareas")] if tareas else []
+    citas = [(hora_local(v["fecha"]), "el estreno de «%s»" % v["titulo"]) for c in e["canales"] for v in c["videos"]
+             if v["estado"] == "programado"]
+    citas += [(hora_local(x["inicio"]), "«%s»" % x["titulo"]) for x in (e["calendario"] or {}).get("eventos", [])
+              if "T" in x["inicio"]]
+    citas = sorted(x for x in citas if x[0][:10] == hoy and x[0][11:] > ahora)
+    if citas:
+        cosas.append("%s a las %s" % (citas[0][1], citas[0][0][11:]))
+    frases["hoy"] = "Hoy tienes %s." % (", ".join(cosas[:-1]) + " y " + cosas[-1] if len(cosas) > 1 else cosas[0]) if cosas \
+        else "Hoy no tienes nada pendiente."
+    return frases
+
+
+def estado():
+    e = estado_base()
+    filas, pendientes = negocios(e), decisiones(e)
+    return dict(e, negocios=filas, decisiones=pendientes, resumen=resumen(e, filas, pendientes))
 
 
 # ---------------------------------------------------------------- acciones con confirmación
@@ -1754,6 +1913,8 @@ class Manejador(BaseHTTPRequestHandler):
                 cambiar_tareas(d.get("que"), d)
             elif ruta == "/api/areas":
                 cambiar_areas(d.get("que"), d)
+            elif ruta == "/api/decisiones":
+                cambiar_decisiones(d.get("que"), d)
             elif ruta == "/api/apuntar":
                 r = {"hecho": apuntar(str(d.get("texto", "")))}
             elif ruta == "/api/evento":  # lo escribe la persona en el calendario: su botón ya es la confirmación
