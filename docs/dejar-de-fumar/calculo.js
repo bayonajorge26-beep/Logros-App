@@ -43,7 +43,7 @@
     if (e.rachaDesde && e.marcadoHasta && entre(ultimo, e.marcadoHasta) >= 0) antes.marcadoHasta = suma(ultimo, -1);
     const limpios = pendientesHasta(antes, ultimo);
     const n = racha(antes) + limpios;
-    const s = { ...e, mejor: Math.max(e.mejor || 0, n), totalPrevio: (e.totalPrevio || 0) + n };
+    const s = { ...e, rangoVisto: -1, mejor: Math.max(e.mejor || 0, n), totalPrevio: (e.totalPrevio || 0) + n };
     if (recaida) return { ...s, rachaDesde: null, marcadoHasta: null, pulmonTs: null };
     s.rachaDesde = suma(ultimo, 1);
     s.marcadoHasta = entre(ultimo, hoy) > 1 ? suma(hoy, -1) : null;
@@ -59,7 +59,7 @@
     const extra = extraFumando(p.cigs);
     const t = dias / 365.25;
     const edadExtra = (extra * p.anios + DEJA_ML * t) / EDAD_ML;
-    const estado = paquetes < 5 ? 'Poco cargado' : paquetes < 20 ? 'Cargado' : paquetes < 40 ? 'Muy cargado' : 'Muy castigado';
+    const estado = paquetes < 5 ? 'Están tocados' : paquetes < 20 ? 'Están castigados' : paquetes < 40 ? 'Están muy castigados' : 'Están machacados';
     // Solo para el dibujo: de 0 (limpio) a 1 (oscuro). Nunca llega a limpio del todo.
     const inicial = Math.min(1, 0.25 + 0.75 * paquetes / 40);
     const avance = Math.min(1, Math.log1p(dias) / Math.log1p(3650));
@@ -71,8 +71,66 @@
       oscuro: inicial * (1 - 0.8 * avance),
     };
   }
+  // Años que quedan de media en España según la edad. INE, tabla de vida 2024.
+  const VIDA_EDAD = [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90];
+  const VIDA = {
+    h: [61.8, 56.9, 52, 47.2, 42.3, 37.5, 32.8, 28.3, 23.9, 19.9, 16.1, 12.5, 9.3, 6.5, 4.4],
+    m: [66.9, 61.9, 57, 52.1, 47.1, 42.3, 37.4, 32.7, 28.1, 23.6, 19.3, 15.1, 11.2, 7.8, 5.2],
+  };
+  // Años que pierde quien sigue fumando y años que recupera si lo deja a esa edad.
+  // Le, Mendez y Warner, American Journal of Preventive Medicine, 2024.
+  const EDADES = [35, 45, 55, 65, 75], PIERDE = [9.1, 8.3, 7.3, 5.9, 4.4], GANA = [8, 5.6, 3.4, 1.7, 0.7];
+  // Minutos de vida por cigarro. Jackson y otros, Addiction, 2024.
+  const MINUTOS = { h: 17, m: 22 };
+  function tabla(xs, ys, x) {
+    if (x <= xs[0]) return ys[0];
+    for (let i = 1; i < xs.length; i++) if (x <= xs[i]) return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]);
+    return ys[ys.length - 1];
+  }
+  function vida(edad, sexo, cigs) {
+    const queda = edad < 20 ? VIDA[sexo][0] + 20 - edad : tabla(VIDA_EDAD, VIDA[sexo], edad);
+    // El estudio llega a los 75: a partir de ahí se reduce en proporción a lo que queda por vivir.
+    const f = edad > 75 ? queda / tabla(VIDA_EDAD, VIDA[sexo], 75) : 1;
+    const pierde = tabla(EDADES, PIERDE, edad) * f, gana = tabla(EDADES, GANA, edad) * f, min = MINUTOS[sexo] * cigs;
+    return { media: edad + queda, sigue: edad + queda - pierde, deja: edad + queda - pierde + gana, pierde, gana, porCigarro: MINUTOS[sexo], minDia: min, diasAnio: min * 365 / 1440 };
+  }
+  // Cáncer de pulmón antes de los 75 si se fuma toda la vida: 16 % hombres y 10 % mujeres (Peto, BMJ 2000).
+  // Qué parte de ese riesgo queda según los años fumados: sale de quienes lo dejaron a los 30, 40, 50 y 60
+  // (2, 3, 6 y 10 %), suponiendo que empezaron hacia los 18.
+  const CANCER = { h: 16, m: 10 }, ANIOS_F = [0, 12, 22, 32, 42, 57], PARTE = [0, 0.125, 0.19, 0.375, 0.63, 1];
+  // Según los cigarros al día, respecto a la media (Brennan, 2006: menos de 5, 2 %; todos, 14 %; más de 25, 23 %).
+  const CIGS_F = [3, 20, 30], DOSIS = [0.15, 1, 1.55];
+  // EPOC moderada o grave en 25 años: 25 % si se sigue; 8 %, media de hombres y mujeres, si se deja pronto (Løkke, 2006).
+  // Infarto, ictus e insuficiencia cardiaca a lo largo de la vida: fumadores y no fumadores (Khan, JAHA 2021).
+  const CORAZON = { h: [46, 35.8], m: [34.7, 24.8] };
+  // Cuánto baja cada riesgo con ejercicio (Zhong 2019 entre fumadores; Garcia-Aymerich 2007; Li y Siegrist 2012).
+  const EJERCICIO = { cancer: 0.9, epoc: 0.79, h: 0.76, m: 0.73 };
+  // Devuelve en % lo que toca si se sigue fumando y si no.
+  function riesgos({ edad, anios, cigs, sexo, deporte }) {
+    const k = x => deporte ? x : 1;
+    const cancer = a => Math.min(30, CANCER[sexo] * tabla(CIGS_F, DOSIS, cigs) * tabla(ANIOS_F, PARTE, a) * k(EJERCICIO.cancer));
+    return {
+      cancer: { sigue: cancer(anios + Math.max(0, 75 - edad)), deja: cancer(anios) },
+      epoc: { sigue: 25 * k(EJERCICIO.epoc), deja: 8 * k(EJERCICIO.epoc) },
+      corazon: { sigue: CORAZON[sexo][0] * k(EJERCICIO[sexo]), deja: CORAZON[sexo][1] * k(EJERCICIO[sexo]) },
+    };
+  }
+  // Rangos por días seguidos sin fumar.
+  const RANGOS = [
+    { dias: 1, nombre: 'Hierro', color: ['#8c8f94', '#4d5157'], frase: 'El primer día es el que casi nadie se atreve a dar.' },
+    { dias: 3, nombre: 'Bronce', color: ['#d58f55', '#7d4520'], frase: 'La nicotina ya no manda en tu sangre. Mandas tú.' },
+    { dias: 7, nombre: 'Plata', color: ['#c9d3da', '#74848f'], frase: 'Una semana entera. Lo más duro ya lo has aguantado.' },
+    { dias: 14, nombre: 'Oro', color: ['#f4c542', '#a87208'], frase: 'Dos semanas. Tus pulmones empiezan a notarlo.' },
+    { dias: 30, nombre: 'Platino', color: ['#58c9c4', '#15706f'], frase: 'Un mes limpio. Esto ya no es suerte.' },
+    { dias: 60, nombre: 'Esmeralda', color: ['#43c57d', '#0d6b3b'], frase: 'Dos meses. El que fumaba ya no eres tú.' },
+    { dias: 90, nombre: 'Diamante', color: ['#74b8f7', '#2450a8'], frase: 'Tres meses. Tu circulación y tus pulmones ya van a mejor.' },
+    { dias: 180, nombre: 'Maestro', color: ['#b78af0', '#5a2a9c'], frase: 'Medio año. Da ejemplo a quien aún fuma.' },
+    { dias: 365, nombre: 'Leyenda', color: ['#ff8a5c', '#a92a1d'], frase: 'Un año entero. Le has ganado años a la muerte.' },
+  ];
+  // Posición en RANGOS, o -1 si aún no hay rango.
+  const rango = dias => RANGOS.filter(x => dias >= x.dias).length - 1;
   const siguiente = dias => ETAPAS.find(x => dias < x.dias) || null;
 
-  const api = { DIA, ETAPAS, fecha, aDate, entre, suma, racha, total, mejor, pendientes, marcado, fumar, diasPulmon, pulmon, siguiente };
+  const api = { DIA, ETAPAS, fecha, aDate, entre, suma, racha, total, mejor, pendientes, marcado, fumar, diasPulmon, pulmon, vida, riesgos, RANGOS, rango, siguiente };
   if (typeof module !== 'undefined') module.exports = api; else raiz.Calculo = api;
 })(this);

@@ -25,3 +25,23 @@ t('pulmón: estimación y mejora', () => {
   let ant = 2; for (const d of [0, 1, 14, 90, 365, 3650, 9999]) { const o = C.pulmon(b, d).oscuro; a.ok(o <= ant && o > 0); ant = o; }
   a.equal(C.siguiente(0).dias, 1); a.equal(C.siguiente(14).dias, 90); a.equal(C.siguiente(4000), null);
 });
+t('esperanza de vida: seguir quita, dejarlo devuelve, a cualquier edad', () => {
+  const v = C.vida(60, 'h', 20);
+  a.equal(Math.round(v.media), 84); a.equal(Math.round(v.sigue), 77); a.equal(Math.round(v.deja), 80);
+  a.equal(v.minDia, 340); a.equal(Math.round(v.diasAnio), 86);
+  for (const s of ['h', 'm']) for (let x = 16; x <= 110; x++) { const y = C.vida(x, s, 10); a.ok(x < y.sigue && y.sigue < y.deja && y.deja < y.media, s + x); }
+});
+t('riesgos: dejarlo y hacer deporte bajan, fumar más sube', () => {
+  const p = { edad: 60, anios: 42, cigs: 20, sexo: 'h', deporte: false }, x = C.riesgos(p);
+  a.equal(Math.round(x.cancer.sigue), 16); a.equal(Math.round(x.cancer.deja), 10); a.equal(Math.round(x.corazon.sigue), 46);
+  a.ok(C.riesgos({ ...p, cigs: 5 }).cancer.sigue < x.cancer.sigue);
+  for (const sexo of ['h', 'm']) for (const edad of [18, 40, 75, 95]) for (const cigs of [1, 20, 100]) {
+    const y = C.riesgos({ ...p, sexo, edad, cigs, anios: edad - 15 }), z = C.riesgos({ ...p, sexo, edad, cigs, anios: edad - 15, deporte: true });
+    for (const k in y) { a.ok(y[k].deja <= y[k].sigue && y[k].sigue < 60); a.ok(z[k].sigue < y[k].sigue); }
+  }
+});
+t('rangos: suben con la racha y fumar un día los borra', () => {
+  a.equal(C.rango(0), -1); a.equal(C.rango(1), 0); a.equal(C.rango(13), 2); a.equal(C.rango(14), 3); a.equal(C.rango(9999), C.RANGOS.length - 1);
+  const s = C.fumar({ ...b, rangoVisto: 2 }, '2026-12-29', '2026-12-29', false);
+  a.equal(C.rango(C.racha(s)), -1); a.equal(s.rangoVisto, -1);
+});
