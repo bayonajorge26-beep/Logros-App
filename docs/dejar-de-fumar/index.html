@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sin Humo</title>
 <meta name="description" content="Tu racha sin fumar y cómo se recuperan tus pulmones.">
-<meta name="theme-color" content="#f3e9e8">
+<meta name="theme-color" content="#f7f3f0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Sin Humo">
 <meta name="robots" content="noindex">
@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
+<div id="entrada" aria-hidden="true"><canvas></canvas><div class="cigarro"><svg class="izq" viewBox="0 0 300 40" aria-hidden="true"><defs><linearGradient id="pa" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#f4efeb"/><stop offset="1" stop-color="#c9beb7"/></linearGradient><linearGradient id="fi" x2="0" y2="1"><stop stop-color="#f3b06f"/><stop offset=".6" stop-color="#d98742"/><stop offset="1" stop-color="#9a5522"/></linearGradient><radialGradient id="br"><stop stop-color="#fff0c0"/><stop offset=".35" stop-color="#ff8a2a"/><stop offset="1" stop-color="#8a2205"/></radialGradient></defs><path fill="url(#fi)" d="M8 6h74v28H8q-5-14 0-28Z"/><path fill="#f3c48f" d="M78 6h4v28h-4z"/><path fill="url(#pa)" d="M82 6h66l5 5-6 5 7 6-7 5 4 7H82Z"/><path fill="#8a5a34" d="M147 9l7 4-6 4 8 5-8 4 5 5-7 2Z"/></svg><svg class="der" viewBox="0 0 300 40" aria-hidden="true"><path fill="url(#pa)" d="M148 6h112v28H151l-4-7 7-5-7-6 6-5Z"/><path fill="#8a5a34" d="M150 9l-6 3 6 4-8 5 8 5-5 5 6 2Z"/><path fill="#6b625d" d="M258 6h10q6 14 0 28h-10q4-14 0-28Z"/><path class="brasa" fill="url(#br)" d="M267 7h14q9 13 0 26h-14q5-13 0-26Z"/></svg><i style="--x:-70px;--y:60px;--r:200deg"></i><i style="--x:-42px;--y:110px;--r:-160deg"></i><i style="--x:-20px;--y:70px;--r:260deg"></i><i style="--x:8px;--y:130px;--r:-240deg"></i><i style="--x:26px;--y:80px;--r:180deg"></i><i style="--x:48px;--y:120px;--r:-200deg"></i><i style="--x:74px;--y:55px;--r:240deg"></i><i style="--x:-6px;--y:-46px;--r:-220deg"></i><i style="--x:34px;--y:-38px;--r:160deg"></i><i style="--x:-34px;--y:-30px;--r:-180deg"></i></div><p>Sin Humo</p></div>
 <main id="app"></main>
 <button id="rueda" data-ir="ajustes" aria-label="Ajustes" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.300"/><circle cx="12" cy="12" r="2.400"/><path stroke-width="3" d="M18.6 12.0L21.6 12.0 M16.7 16.7L18.8 18.8 M12.0 18.6L12.0 21.6 M7.3 16.7L5.2 18.8 M5.4 12.0L2.4 12.0 M7.3 7.3L5.2 5.2 M12.0 5.4L12.0 2.4 M16.7 7.3L18.8 5.2"/></svg></button>
 <nav id="menu" hidden>
@@ -22,6 +23,7 @@
 </nav>
 <dialog id="dialogo"></dialog>
 <noscript>Esta app necesita JavaScript.</noscript>
+<script src="entrada.js"></script>
 <script src="calculo.js"></script>
 <script src="app.js"></script>
 </body>

@@ -153,8 +153,8 @@ function pRiesgos() {
 // Anillo: cuánto falta para el siguiente rango.
 function anillo(r) {
   const i = C.rango(r), s = C.RANGOS[i + 1], base = i >= 0 ? C.RANGOS[i].dias : 0, x = s ? (r - base) / (s.dias - base) : 1, L = 578;
-  return `<svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="an" x2="1" y2="1"><stop stop-color="var(--acento2)"/><stop offset=".55" stop-color="var(--acento)"/><stop offset="1" stop-color="var(--vivo)"/></linearGradient><linearGradient id="fo" x2="1" y2="1"><stop stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#c9f2f0" stop-opacity=".45"/></linearGradient></defs>
-  <circle cx="100" cy="100" r="99" fill="url(#fo)" stroke="#fff"/><circle cx="100" cy="100" r="92" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="11"/>
+  return `<svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="an" x2="1" y2="1"><stop stop-color="var(--acento2)"/><stop offset=".55" stop-color="var(--acento)"/><stop offset="1" stop-color="var(--vivo)"/></linearGradient><linearGradient id="fo" x2="1" y2="1"><stop stop-color="#4b403a"/><stop offset=".55" stop-color="#211a17"/><stop offset="1" stop-color="#8a3a14"/></linearGradient></defs>
+  <circle cx="100" cy="100" r="99" fill="url(#fo)" stroke="#fff"/><circle cx="100" cy="100" r="92" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="11"/>
   ${x > 0 ? `<circle cx="100" cy="100" r="92" fill="none" stroke="url(#an)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(x * L).toFixed(1)} ${L}" transform="rotate(-90 100 100)"/>` : ''}</svg>`;
 }
 function pHoy() {
@@ -167,7 +167,7 @@ function pHoy() {
     <div class="pila"><button data-ac="ponerAlDia">No, ni uno</button><button class="leve" data-ac="fume">Sí, fumé</button></div></div>`
   : manana ? '<p class="frase">Hoy has vuelto a cero. Mañana es tu día 1. Sin excusas.</p>'
   : `${C.marcado(e, hoy()) ? '<button class="hecho" disabled>Hoy ya está marcado ✓</button>' : '<button data-ac="marcar">Hoy no he fumado</button>'}<button class="texto" data-ac="fume">He fumado</button>`}
-  <section class="panel hoy"><h2>Tus pulmones hoy</h2>${dibujo(oscuro)}
+  <section class="panel negro hoy"><h2>Tus pulmones hoy</h2>${dibujo(oscuro)}
     <div class="par"><button class="leve" data-ir="mejora">Cómo vas a ir mejorando</button><button class="leve" data-ir="pulmon">Evolución de tus pulmones</button></div></section>`;
 }
 const faltan = (s, d) => { const x = Math.ceil(s.dias - d); return `Falta${x === 1 ? '' : 'n'} ${dias(x)}`; };
@@ -201,10 +201,10 @@ function celebrar() {
   const i = C.rango(C.racha(e));
   // Si los rangos se endurecen, el ya celebrado no puede quedar por encima del actual.
   if ((e.rangoVisto ?? -1) > i) e.rangoVisto = i;
-  if (i <= (e.rangoVisto ?? -1) || dialogo.open) return;
+  if (i <= (e.rangoVisto ?? -1) || dialogo.open || entrando) return;
   e = { ...e, rangoVisto: i };
   try { localStorage.setItem(CLAVE, JSON.stringify(e)); } catch {}
-  const x = C.RANGOS[i], papel = Array.from({ length: 36 }, (_, j) => `<i style="left:${(j * 37) % 100}%;background:${['var(--acento2)', 'var(--dulce)', 'var(--vivo)', '#f4c542'][j % 4]};animation-delay:${(j * 7 % 12) / 10}s"></i>`).join('');
+  const x = C.RANGOS[i], papel = Array.from({ length: 36 }, (_, j) => `<i style="left:${(j * 37) % 100}%;background:${['var(--acento2)', 'var(--dulce)', 'var(--vivo)', '#1d1613'][j % 4]};animation-delay:${(j * 7 % 12) / 10}s"></i>`).join('');
   abrir(`<div class="fiesta"><div class="confeti" aria-hidden="true">${papel}</div>${emblema(i, 'gran sube')}<p>Subes de rango</p><h1>${x.nombre}</h1>
     <p>Enhorabuena, ${limpio(e.nombre)}. ${x.frase}</p></div><div class="pila"><button data-cerrar>A por el siguiente</button></div>`);
   navigator.vibrate?.([80, 60, 160]);
@@ -214,9 +214,9 @@ const TIEMPOS = [['Hoy', null], ['14 días', 14], ['90 días', 90], ['1 año', 3
 function pPulmon() {
   const p0 = perfil(), d = C.diasPulmon(e, Date.now()), p = C.pulmon(p0, d);
   const ver = C.pulmon(p0, Math.max(d, vista || 0));
-  return `<h1>Tus pulmones</h1>${dibujo(ver.oscuro)}
+  return `<h1>Tus pulmones</h1><section class="panel negro">${dibujo(ver.oscuro)}
   <div class="tiempos" role="group" aria-label="Ver los pulmones con el tiempo">${TIEMPOS.map(([t, v]) => `<button data-vista="${v || ''}" aria-pressed="${v === vista}">${t}</button>`).join('')}</div>
-  <p class="nota" style="margin-top:.6rem;text-align:center">${vista ? (d >= vista ? 'Esto ya lo has superado.' : `Así irían tras ${vista === 3650 ? '10 años' : vista === 365 ? '1 año' : dias(vista)} sin fumar.`) : 'Dibujo orientativo, no es una radiografía.'}</p>
+  <p class="nota" style="margin-top:.6rem;text-align:center">${vista ? (d >= vista ? 'Esto ya lo has superado.' : `Así irían tras ${vista === 3650 ? '10 años' : vista === 365 ? '1 año' : dias(vista)} sin fumar.`) : 'Dibujo orientativo, no es una radiografía.'}</p></section>
   <div class="panel"><h2>${p.estado}</h2>
     <p>Han tragado el humo de unos ${n(p.cigarros)} cigarros. Por término medio, eso los deja como los de alguien de unos <b>${p.edadPulmon} años</b>${p.edadExtra ? `, ${p.edadExtra} más de los que tienes` : ''}.</p>
     <p class="nota">Es una estimación. Solo una espirometría, que se pide en el centro de salud, dice cómo están de verdad.</p></div>
@@ -388,6 +388,8 @@ document.addEventListener('submit', ev => {
   dialogo.close(); guardar({ ...e, ...d });
 });
 addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); instalador = ev; if (!e && !saltar) pintar(); });
+// La felicitación espera a que acabe la entrada.
+addEventListener('entrada-lista', () => { if (e && pantalla === 'hoy' && !dialogo.open) celebrar(); });
 addEventListener('appinstalled', () => { instalador = null; });
 // Al volver a la app otro día, se actualiza sola.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && e && !dialogo.open && ultimoDia !== hoy()) { ultimoDia = hoy(); pintar(); } });
