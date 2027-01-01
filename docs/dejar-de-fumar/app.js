@@ -117,7 +117,7 @@ function pVerdad() {
     <p>${fuma ? 'Si lo dejas hoy, recuperas' : 'Al dejarlo has recuperado'}, de media, unos <b>${tiempo(v.gana)}</b> de vida${n(v.deja) !== n(v.sigue) ? ` y tu esperanza sube a unos <b>${n(v.deja)}</b>` : ''}. ${fuma ? 'Cuanto antes, más años.' : 'No los devuelvas.'}</p>
     <p>${fuma ? 'Tu cuerpo empieza a notarlo en minutos. Los pulmones, en unas semanas.' : 'Cada día sin fumar cuenta.'}</p></div>
   <div class="pila">${pantalla === 'verdad' ? '<button data-ir="riesgos">Ver mi riesgo de enfermar</button>'
-    : '<button data-ac="empezar">Lo dejo hoy</button><button class="leve" data-ir="riesgos">Mi riesgo de enfermar</button><a class="boton leve" href="tel:900100036">Pedir ayuda gratis: 900 100 036</a>'}</div>
+    : '<button data-ac="empezar">Lo dejo hoy</button><button class="leve" data-ir="riesgos">Mi riesgo de enfermar</button><a class="boton leve" href="tel:900100036">Pedir ayuda gratis: 900 100 036</a>'}</div>
   <p class="nota" style="margin-top:1rem">Son medias de estudios, no una predicción sobre ti.</p>`;
 }
 
@@ -149,16 +149,23 @@ const FRASES = v => [
   'Las ganas se pasan en unos minutos. El daño, no.',
   'Tu familia te quiere aquí, no en un hospital.',
 ];
+// Anillo: cuánto falta para el siguiente rango.
+function anillo(r) {
+  const i = C.rango(r), s = C.RANGOS[i + 1], base = i >= 0 ? C.RANGOS[i].dias : 0, x = s ? (r - base) / (s.dias - base) : 1, L = 578;
+  return `<svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="an" x2="1" y2="1"><stop stop-color="#8a6bff"/><stop offset=".55" stop-color="#5f42e6"/><stop offset="1" stop-color="#3fd9cd"/></linearGradient><linearGradient id="fo" x2="1" y2="1"><stop stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#c9f2f0" stop-opacity=".45"/></linearGradient></defs>
+  <circle cx="100" cy="100" r="99" fill="url(#fo)" stroke="#fff"/><circle cx="100" cy="100" r="92" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="11"/>
+  ${x > 0 ? `<circle cx="100" cy="100" r="92" fill="none" stroke="url(#an)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(x * L).toFixed(1)} ${L}" transform="rotate(-90 100 100)"/>` : ''}</svg>`;
+}
 function pHoy() {
   if (!e.pulmonTs) return pVerdad();
   const r = C.racha(e), falta = C.pendientes(e, hoy()), v = miVida();
   const d = C.diasPulmon(e, Date.now()), s = C.siguiente(d), hecho = C.marcado(e, hoy()), manana = C.entre(hoy(), e.rachaDesde) > 0;
   const frases = FRASES(v), frase = frases[Math.abs(C.entre('2026-01-01', hoy())) % frases.length];
-  return `<div class="racha"><b>${n(r)}</b><span>${r === 1 ? 'día' : 'días'} sin fumar</span></div>
+  return `<div class="racha">${anillo(r)}<b${r > 999 ? ' class="largo"' : ''}>${n(r)}</b><span>${r === 1 ? 'día' : 'días'} sin fumar</span></div>
   ${chapa(r)}
   ${falta ? `<div class="panel" style="margin-top:0"><h2>${falta === 1 ? 'Ayer no marcaste' : `Llevas ${falta} días sin marcar`}</h2><p>${limpio(e.nombre)}, la verdad: ¿has fumado?</p>
     <div class="pila"><button data-ac="ponerAlDia">No, ni uno</button><button class="leve" data-ac="fume">Sí, fumé</button></div></div>`
-  : manana ? `<p style="text-align:center">Hoy has vuelto a cero. Mañana es tu día 1, ${limpio(e.nombre)}. Sin excusas.</p>`
+  : manana ? `<p class="frase">Hoy has vuelto a cero. Mañana es tu día 1, ${limpio(e.nombre)}. Sin excusas.</p>`
   : `<p class="frase">${frase}</p><div class="pila">${hecho ? '<button class="hecho" disabled>Hoy ya está marcado ✓</button>' : '<button data-ac="marcar">Hoy no he fumado</button>'}<button class="leve" data-ac="fume">He fumado</button></div>`}
   ${s ? `<div class="panel"><h2>${s.titulo}</h2><div class="barra"><i style="width:${Math.max(3, d / s.dias * 100)}%"></i></div><p>${faltan(s, d)}</p></div>` : ''}
   ${C.total(e) ? `<div class="cifras"><div><b>${n(C.mejor(e))}</b>mejor racha</div><div><b>${rato(C.total(e) * v.minDia)}</b>de vida salvados</div></div>` : ''}
@@ -192,14 +199,14 @@ function pRangos() {
   <div class="podio">${i >= 0 ? emblema(i, 'gran') : emblema(0, 'gran apagado')}<h2>${i >= 0 ? C.RANGOS[i].nombre : 'Sin rango'}</h2>
     ${s ? `<div class="barra"><i style="width:${Math.max(3, (r - base) / (s.dias - base) * 100)}%"></i></div>` : ''}<p>${paraSubir(r)}</p></div>
   <p class="aviso">Fuma un solo día y lo pierdes todo: racha, rango y logros.</p>
-  <ol class="rangos">${C.RANGOS.map((x, j) => `<li class="${j <= i ? 'ganado' : ''}"${j === i ? ' aria-current="true"' : ''}>${emblema(j, 'lista' + (j <= i ? '' : ' apagado'))}<div><b>${x.nombre}</b><small>${x.dias === 365 ? '1 año' : dias(x.dias)} sin fumar</small></div>${j <= i ? '<strong>Logrado</strong>' : ''}</li>`).join('')}</ol>`;
+  <ol class="rangos">${C.RANGOS.map((x, j) => `<li class="${j <= i ? 'ganado' : ''}"${j === i ? ' aria-current="true"' : ''}>${emblema(j, 'lista' + (j <= i ? '' : ' apagado'))}<div><b>${x.nombre}</b><small>${x.dias === 365 ? '1 año' : dias(x.dias)} sin fumar</small></div>${j <= i ? '<strong role="img" aria-label="Logrado">✓</strong>' : ''}</li>`).join('')}</ol>`;
 }
 function celebrar() {
   const i = C.rango(C.racha(e));
   if (i <= (e.rangoVisto ?? -1) || dialogo.open) return;
   e = { ...e, rangoVisto: i };
   try { localStorage.setItem(CLAVE, JSON.stringify(e)); } catch {}
-  const x = C.RANGOS[i], papel = Array.from({ length: 36 }, (_, j) => `<i style="left:${(j * 37) % 100}%;background:${['#f4c542', '#c8483a', '#0b6472', '#74b8f7'][j % 4]};animation-delay:${(j * 7 % 12) / 10}s"></i>`).join('');
+  const x = C.RANGOS[i], papel = Array.from({ length: 36 }, (_, j) => `<i style="left:${(j * 37) % 100}%;background:${['#8a6bff', '#f7a8dc', '#3fd9cd', '#f4c542'][j % 4]};animation-delay:${(j * 7 % 12) / 10}s"></i>`).join('');
   abrir(`<div class="fiesta"><div class="confeti" aria-hidden="true">${papel}</div>${emblema(i, 'gran sube')}<p>Subes de rango</p><h1>${x.nombre}</h1>
     <p>Enhorabuena, ${limpio(e.nombre)}. ${x.frase}</p></div><div class="pila"><button data-cerrar>A por el siguiente</button></div>`);
   navigator.vibrate?.([80, 60, 160]);
@@ -219,7 +226,7 @@ function pPulmon() {
   <h2>Cómo van mejorando</h2>
   <ol class="etapas">${C.ETAPAS.map(x => { const si = d >= x.dias, ah = e.pulmonTs && x === act; return `<li class="${si ? 'si' : ah ? 'ahora' : ''}"><i>${si ? '✓' : ''}</i><div><small class="plazo">${plazo(x.dias)}${si ? ', conseguido' : e.pulmonTs ? `. ${faltan(x, d)}` : ''}</small><b>${x.titulo}</b><small>${x.texto}</small></div></li>`; }).join('')}</ol>
   <div class="panel" style="margin-top:0"><h2>Dentro de 10 años</h2><p>Años de más que tendrían tus pulmones:</p>
-    <div class="duelo"><div>Sin fumar<b>unos ${p.en10.deja}</b></div><div>Fumando<b style="color:var(--coral)">unos ${p.en10.sigue}</b></div></div>
+    <div class="duelo"><div>Sin fumar<b>unos ${p.en10.deja}</b></div><div>Fumando<b style="color:var(--rojo)">unos ${p.en10.sigue}</b></div></div>
     <p class="nota">Parte de lo perdido no vuelve nunca. Pero si lo dejas, el desgaste se frena casi al ritmo normal de la edad.</p></div>`;
 }
 const plazo = d => d < 365 ? (d === 1 ? 'Día 1' : `Día ${d}`) : `Día ${n(d)} (${d / 365} años)`;
@@ -231,7 +238,7 @@ function pAjustes() {
     <div class="pila">${avisos()}</div>
     <p class="nota" style="margin-top:.8rem">${iphone ? 'Se abrirá el calendario: pulsa Añadir.' : 'Se abrirá Google Calendar: elige la notificación a la hora del evento y pulsa Guardar.'} Si cambias la hora, borra antes el aviso anterior.</p></div>
   <div class="panel"><h2>Ayuda para dejarlo</h2><p>Con apoyo es más fácil. Tu médico puede ayudarte con tratamiento, y la Asociación Española Contra el Cáncer atiende gratis.</p>
-    <div class="pila"><a class="boton leve" href="tel:900100036">Llamar al 900 100 036</a></div></div>
+    <div class="pila"><a class="boton leve" href="tel:900100036">Llamar al 900 100 036</a></div></div>
   <div class="pila"><button class="leve" data-ac="editar">Cambiar mis datos</button><button class="leve" data-ac="borrar">Empezar de cero</button></div>
   <details><summary>De dónde salen los datos</summary>
     <p>Los plazos son de la <a href="https://www.who.int/news-room/q-a-detail/health-benefits-of-smoking-cessation" target="_blank" rel="noopener">OMS</a>, los <a href="https://www.cdc.gov/tobacco/about/benefits-of-quitting.html" target="_blank" rel="noopener">CDC</a> y la <a href="https://www.cancer.org/healthy/stay-away-from-tobacco/benefits-of-quitting-smoking-over-time.html" target="_blank" rel="noopener">American Cancer Society</a>. Cada persona lleva su ritmo.</p>

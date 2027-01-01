@@ -1,6 +1,6 @@
 // Guarda la app para que funcione sin conexión. Con conexión, siempre la última versión.
-const CAJA = 'sin-humo-4';
-const TODO = ['./', 'calculo.js', 'app.js', 'estilo.css', 'manifest.webmanifest', 'icono-180.png', 'icono-192.png', 'icono-512.png'];
+const CAJA = 'sin-humo-5';
+const TODO = ['./', 'calculo.js', 'app.js', 'estilo.css', 'figtree.woff2', 'manifest.webmanifest', 'icono-180.png', 'icono-192.png', 'icono-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CAJA).then(c => c.addAll(TODO)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
