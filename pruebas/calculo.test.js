@@ -56,3 +56,8 @@ t('ahorro: cuenta los días limpios, también los de antes de un desliz', () => 
   a.equal(C.ahorro({ ...b, gasto: 35 }), 45); a.equal(C.ahorro({ ...b, gasto: 35, totalPrevio: 7 }), 80); a.equal(C.ahorro(b), 0);
   a.equal(Math.round(C.gastado(35, 10)), 18263);
 });
+t('version.json está al día (si falla: python3 android/version.py)', () => {
+  const fs = require('fs'), d = __dirname + '/../docs/dejar-de-fumar/', h = f => require('crypto').createHash('sha256').update(fs.readFileSync(d + f)).digest('hex');
+  const v = JSON.parse(fs.readFileSync(d + 'version.json')).archivos;
+  for (const f of fs.readdirSync(d)) if (!['version.json', 'sw.js', 'figtree-licencia.txt'].includes(f)) a.equal(v[f], h(f), f);
+});

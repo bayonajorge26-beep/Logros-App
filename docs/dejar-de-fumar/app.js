@@ -2,7 +2,9 @@ const C = Calculo, CLAVE = 'sin-humo', $ = s => document.querySelector(s);
 const app = $('#app'), menu = $('#menu'), rueda = $('#rueda'), dialogo = $('#dialogo');
 const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const android = /Android/.test(navigator.userAgent);
-const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// Dentro de la app de Android, el móvil presta avisos y compartir (ver android/).
+const movil = window.Movil;
+const instalada = () => !!movil || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const n = x => Math.round(x).toLocaleString('es-ES', { useGrouping: 'always' });
 const dias = x => `${n(x)} ${x === 1 ? 'día' : 'días'}`;
 const hoy = () => C.fecha(new Date());
@@ -11,7 +13,7 @@ let e = null, pantalla = 'hoy', vista = null, instalador = null, saltar = false,
 try { e = JSON.parse(localStorage.getItem(CLAVE)); } catch {}
 let paso = 0, ficha = {}, reloj = 0;
 function guardar(nuevo) {
-  e = nuevo;
+  e = nuevo; movil?.marcado(e.marcadoHasta || '');
   try { localStorage.setItem(CLAVE, JSON.stringify(e)); } catch { alertaGuardar(); }
   pintar();
 }
@@ -98,6 +100,7 @@ function terminar(desde) {
   navigator.storage?.persist?.().catch(() => {});
   pantalla = 'verdad';
   guardar({ hora: 21, mejor: 0, totalPrevio: 0, nombre, sexo, edad, deporte: deporte === 'si', anios, cigs, motivo, gasto, fichaEl: hoy(), ...(desde ? llevaDesde(desde) : { rachaDesde: null, marcadoHasta: null, pulmonTs: null }) });
+  if (desde) movil?.aviso(21);
   scrollTo(0, 0);
 }
 const pEditar = () => `<h1>Tus datos</h1><form id="editar" novalidate>
@@ -271,11 +274,12 @@ function pMejora() {
 const plazo = d => d < 365 ? (d === 1 ? 'Día 1' : `Día ${d}`) : `Día ${n(d)} (${d / 365} años)`;
 
 function pAjustes() {
+  const puesto = movil ? movil.estadoAviso() : 0;
   return `${volver}<h1>Ajustes</h1>
-  <div class="panel"><h2>Aviso diario</h2><p>Tu calendario te recordará cada día que marques.</p>
+  <div class="panel"><h2>Aviso diario</h2><p>${!movil ? 'Tu calendario te recordará cada día que marques.' : puesto > 0 ? `Puesto. Si a las ${puesto}:00 no has marcado, te aviso.` : puesto < 0 ? 'Tu móvil tiene bloqueadas las notificaciones de esta app.' : 'No tienes ninguno puesto.'}</p>
     <label for="hora">Hora</label><select id="hora">${Array.from({ length: 16 }, (_, i) => i + 8).map(h => `<option value="${h}"${h === (e.hora || 21) ? ' selected' : ''}>${h}:00</option>`).join('')}</select>
     <div class="pila">${avisos()}</div>
-    <p class="nota" style="margin-top:.8rem">${iphone ? 'Se abrirá el calendario: pulsa Añadir.' : 'Se abrirá Google Calendar: elige la notificación a la hora del evento y pulsa Guardar.'} Si cambias la hora, borra antes el aviso anterior.</p></div>
+    ${movil ? '' : `<p class="nota" style="margin-top:.8rem">${iphone ? 'Se abrirá el calendario: pulsa Añadir.' : 'Se abrirá Google Calendar: elige la notificación a la hora del evento y pulsa Guardar.'} Si cambias la hora, borra antes el aviso anterior.</p>`}</div>
   <div class="pila"><button class="leve" data-ac="editar">Cambiar mis datos</button><button class="leve" data-ac="borrar">Empezar de cero</button></div>
   <details><summary>De dónde salen los datos</summary>
     <p>Los plazos son de la <a href="https://www.who.int/news-room/q-a-detail/health-benefits-of-smoking-cessation" target="_blank" rel="noopener">OMS</a>, los <a href="https://www.cdc.gov/tobacco/about/benefits-of-quitting.html" target="_blank" rel="noopener">CDC</a> y la <a href="https://www.cancer.org/healthy/stay-away-from-tobacco/benefits-of-quitting-smoking-over-time.html" target="_blank" rel="noopener">American Cancer Society</a>. Cada persona lleva su ritmo.</p>
@@ -287,6 +291,7 @@ function pAjustes() {
   <p class="nota" style="margin-top:1rem">Esta app no sustituye al médico. Si te ahogas, toses sangre o te duele el pecho, pide ayuda médica ya.</p>`;
 }
 function avisos() {
+  if (movil) { const h = movil.estadoAviso(); return h > 0 ? '<button class="leve" data-ac="quitarAviso">Quitar aviso</button>' : `<button data-ac="ponerAviso">${h < 0 ? 'Permitir avisos' : 'Poner aviso'}</button>`; }
   const h = String(e.hora || 21).padStart(2, '0'), d = hoy().replaceAll('-', '');
   const google = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: '¿Hoy sin fumar? Márcalo en Sin Humo', dates: `${d}T${h}0000/${d}T${h}1000`, recur: 'RRULE:FREQ=DAILY' }).toString().replaceAll('+', '%20');
   // La carpeta de avisos queda fuera de la app a propósito: así el iPhone la abre en Safari.
@@ -379,6 +384,7 @@ async function tarjeta() {
 }
 // Abre el menú de compartir del móvil o, si no lo hay, descarga el archivo.
 async function enviar(archivo, texto) {
+  if (movil) { const l = new FileReader(); l.onload = () => movil.compartir(l.result.split(',')[1], texto || ''); l.readAsDataURL(archivo); return; }
   const d = { files: [archivo], ...(texto ? { text: texto } : {}) };
   if (navigator.canShare?.(d)) try { await navigator.share(d); return; } catch (x) { if (x.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(archivo); a.download = archivo.name; a.click();
@@ -389,6 +395,7 @@ let listo = null;
 /* ---------- Acciones ---------- */
 function abrir(html) { dialogo.innerHTML = html; if (!dialogo.open) dialogo.showModal(); dialogo.scrollTop = 0; }
 const acciones = {
+  ponerAviso() { movil.aviso(e.hora || 21); }, quitarAviso() { movil.aviso(0); },
   async compartir() {
     try { listo = new File([await tarjeta()], 'sin-humo.png', { type: 'image/png' }); } catch { return abrir('<h1>No se ha podido crear la imagen</h1><p>Inténtalo otra vez en un momento.</p><div class="pila"><button data-cerrar>Entendido</button></div>'); }
     abrir(`<h1>Que se enteren</h1><img class="tarjeta" alt="Tu racha y tu rango"><div class="pila"><button data-ac="enviarLogro">Enviar por WhatsApp</button><button class="leve" data-cerrar>Cerrar</button></div>`);
@@ -421,11 +428,12 @@ const acciones = {
   desliz() { registrar(false); }, recaida() { registrar(true); },
   editar() { abrir(pEditar()); },
   borrar() { abrir('<h1>¿Empezar de cero?</h1><p>Se borrarán tu racha y tus datos de este móvil. No se puede deshacer.</p><div class="pila"><button data-cerrar>No, dejarlo como está</button><button class="leve" data-ac="borrarSi">Sí, borrar todo</button></div>'); },
-  borrarSi() { localStorage.removeItem(CLAVE); e = null; pantalla = 'hoy'; saltar = true; paso = 0; ficha = {}; dialogo.close(); pintar(); },
+  borrarSi() { localStorage.removeItem(CLAVE); movil?.aviso(0); e = null; pantalla = 'hoy'; saltar = true; paso = 0; ficha = {}; dialogo.close(); pintar(); },
 };
 function arrancar(cuando) {
   const p = perfil(); pantalla = 'hoy'; scrollTo(0, 0);
   guardar({ ...e, anios: Math.round(p.anios * 10) / 10, edad: Math.floor(p.edad), fichaEl: hoy(), ...cuando });
+  movil?.aviso(e.hora || 21);
 }
 function registrar(recaida) {
   const f = $('#ultimo').value;
@@ -449,7 +457,7 @@ document.addEventListener('click', ev => {
   else if (b.dataset.ac) acciones[b.dataset.ac]();
 });
 document.addEventListener('change', ev => {
-  if (ev.target.id === 'hora') guardar({ ...e, hora: Number(ev.target.value) });
+  if (ev.target.id === 'hora') { const h = Number(ev.target.value); if (movil?.estadoAviso()) movil.aviso(h); guardar({ ...e, hora: h }); }
 });
 document.addEventListener('submit', ev => {
   ev.preventDefault();
@@ -473,5 +481,15 @@ addEventListener('entrada-lista', () => { if (e && pantalla === 'hoy' && !dialog
 addEventListener('appinstalled', () => { instalador = null; });
 // Al volver a la app otro día, se actualiza sola.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && e && !dialogo.open && ultimoDia !== hoy()) { ultimoDia = hoy(); pintar(); } });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Android: botón de atrás (devuelve si había algo que cerrar) y cambios en el permiso de avisos.
+function atrasMovil() {
+  if (entrando) return false;
+  if (dialogo.open) dialogo.close();
+  else if (!e && paso) { paso--; pintar(); }
+  else if (e && pantalla !== 'hoy') { pantalla = pantalla === 'ganas' ? 'calma' : 'hoy'; vista = null; pintar(); scrollTo(0, 0); }
+  else return false;
+  return true;
+}
+function avisoCambiado() { if (e && pantalla === 'ajustes' && !dialogo.open) pintar(); }
+if (!movil && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 pintar();

@@ -1,0 +1,21 @@
+{
+ "apk": 1,
+ "archivos": {
+  "app.js": "008ad4dc5282e2d9d2df16971999aefa8df70c94e56fd33febd38ee7f0f95ede",
+  "calculo.js": "6289fa7b7b25a884819c8b1c72f3e15515a9b3506711af5a2f698e4d94d8eb10",
+  "entrada.js": "cf66fb8e1c0c4ea9e9e486d79650cf1c9a4b47e527ddf10c18ba9f18ee3ef76f",
+  "estilo.css": "c5417ffc7ddf4171cee3f29945673c4b4cd6161fa85071d471842c49b5fdc9e0",
+  "figtree.woff2": "85d7f36bea5381fb9d47b8bf214dcac04a358c7f8676cb186cf0ecbc4ca3968f",
+  "fondo.webp": "07ded54ab0b06d0e6d7ca88a6049ed1dadc0232feb9927f8bf8f1e07a9306753",
+  "icono-180.png": "1c05e1c70dc1683b9525567b44aaf145e330b13f25a08a5fb4c21235db49005b",
+  "icono-192.png": "598af1081071f99b49a6e698f4ff555d1791638e5add5a8016650e3d8a566266",
+  "icono-512.png": "57f59eed252079f9968548ed3794cadbf5e46c5b26f4efc56683b2fc2cea34b5",
+  "index.html": "179ed306094cdd16e2a157fb9dbaa191667a17608050cce08318f4ebb501e32c",
+  "manifest.webmanifest": "14762fff71a33679098b90153135e4d682f7ff5f9d547a41884684a56ceee3b2",
+  "pulmon-0.webp": "b5b931fef9bdd4b8443fd66d3f5b4c893ca2f2fe65b578850c3bfca5ec6c7fb8",
+  "pulmon-1.webp": "9c1836ce18a5f2b0325dafe56633b4e5c76d2c976316130c67c8c10b49d9eaf5",
+  "pulmon-2.webp": "87439d1065e8c849e193cf9fd49583ba3f70aa6482b433881dd3dc2996329aa4",
+  "pulmon-3.webp": "fbf0c885db21bb49ff7cea9f80cbd348a25b6ba72cb1798e2a51af8d9da1d95a",
+  "pulmon-4.webp": "02c70914a15a797fa159a1b04db27ca72f1f841cbc00c94aa21c45fa8902385c"
+ }
+}
