@@ -96,15 +96,14 @@
     const t = dias / 365.25;
     const edadExtra = (extra * p.anios + DEJA_ML * t) / EDAD_ML;
     const estado = paquetes < 5 ? 'Están tocados' : paquetes < 20 ? 'Están castigados' : paquetes < 40 ? 'Están muy castigados' : 'Están machacados';
-    // Solo para el dibujo: de 0 (limpio) a 1 (oscuro). Nunca llega a limpio: parte de la mancha se queda.
-    const inicial = Math.min(1, 0.25 + 0.75 * paquetes / 40);
-    const avance = Math.min(1, Math.log1p(dias) / Math.log1p(3650));
+    // Solo para la imagen, y a ojo: empieza en 1 (negro carbón) para todos y baja una fase en cada plazo.
+    // No llega a 0 porque parte de la mancha se queda.
     return {
       paquetes, estado, edadExtra: Math.round(edadExtra),
       edadPulmon: Math.round(p.edad + edadExtra),
       cigarros: Math.round(p.anios * 365 * p.cigs),
       en10: { sigue: Math.round((extra * (p.anios + 10)) / EDAD_ML), deja: Math.round((extra * p.anios + DEJA_ML * (t + 10)) / EDAD_ML) },
-      oscuro: inicial * (1 - 0.55 * avance),
+      oscuro: tabla([0, 14, 90, 365, 3650], [1, 0.75, 0.5, 0.25, 0.08], dias),
     };
   }
   // Años que quedan de media en España según la edad. INE, tabla de vida 2024.

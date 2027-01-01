@@ -25,11 +25,11 @@ const perfil = () => {
 
 /* ---------- Pantallas ---------- */
 function pintar() {
-  const suelta = !e || ['verdad', 'riesgos', 'ganas', 'ajustes', 'mejora', 'dinero'].includes(pantalla);
+  const suelta = !e || ['verdad', 'riesgos', 'ganas', 'ajustes', 'mejora', 'dinero', 'meta'].includes(pantalla);
   menu.hidden = suelta; rueda.hidden = suelta;
   if (pantalla !== 'ganas') clearTimeout(reloj);
   menu.querySelectorAll('button').forEach(b => b.dataset.ir === pantalla ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  app.innerHTML = !e ? (!instalada() && !saltar && (iphone || android) ? pInstalar() : pBienvenida()) : { hoy: pHoy, pulmon: pPulmon, ajustes: pAjustes, verdad: pVerdad, riesgos: pRiesgos, rangos: pRangos, mejora: pMejora, dinero: pDinero, calma: pCalma, ganas: pGanas }[pantalla]();
+  app.innerHTML = !e ? (!instalada() && !saltar && (iphone || android) ? pInstalar() : pBienvenida()) : { hoy: pHoy, pulmon: pPulmon, ajustes: pAjustes, verdad: pVerdad, riesgos: pRiesgos, rangos: pRangos, mejora: pMejora, dinero: pDinero, meta: pMeta, calma: pCalma, ganas: pGanas }[pantalla]();
   if (e && pantalla === 'hoy') celebrar();
 }
 
@@ -180,20 +180,31 @@ function pHoy() {
   : `${C.marcado(e, hoy()) ? '<button class="hecho" disabled>Hoy ya está marcado ✓</button>' : '<button data-ac="marcar">Hoy no he fumado</button>'}<button class="texto" data-ac="fume">He fumado</button>`}
   <section class="panel negro hoy"><h2>Tus pulmones hoy</h2>${dibujo(oscuro)}
     <div class="par"><button class="leve" data-ir="mejora">Cómo vas a ir mejorando</button><button class="leve" data-ir="pulmon">Evolución de tus pulmones</button></div></section>
-  ${e.gasto === 0 ? '' : `<button class="leve dinero" data-${e.gasto ? 'ir="dinero"' : 'ac="editar"'}>${!e.gasto ? '¿Cuánto llevas ahorrado?' : C.total(e) ? `<span><b>${n(C.ahorro(e))} €</b> ahorrados</span>` : `<span>Ahorras <b>${dinero(e.gasto)} €</b> cada semana</span>`}</button>`}`;
+  ${botonesDinero()}`;
 }
 /* ---------- Dinero ---------- */
 const dinero = x => x.toLocaleString('es-ES', { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const avanceMeta = () => Math.min(100, C.ahorro(e) / e.meta.cuesta * 100);
+function botonesDinero() {
+  if (e.gasto === 0) return '';
+  if (!e.gasto) return '<button class="leve" style="margin-top:1rem" data-ac="editar">¿Cuánto llevas ahorrado?</button>';
+  return `<div class="par dinero"><button class="leve" data-ir="dinero"><small>Dinero ahorrado</small><b>${n(C.ahorro(e))} €</b></button>
+  <button class="leve" ${e.meta ? 'data-ir="meta"' : 'data-ac="meta"'}><small>Meta de ahorro</small><b>${e.meta ? `${Math.floor(avanceMeta())} %` : 'Elegir'}</b></button></div>`;
+}
 function pDinero() {
-  const a = C.ahorro(e), anio = e.gasto * 365 / 7, m = e.meta, faltaDias = m ? Math.ceil((m.cuesta - a) / (e.gasto / 7)) : 0;
-  return `${volver}<h1>Tu dinero</h1>
+  const a = C.ahorro(e), anio = e.gasto * 365 / 7;
+  return `${volver}<h1>Dinero ahorrado</h1>
   <div class="bote"><b>${n(a)} €</b><span>que no se han hecho humo</span></div>
-  <div class="panel${m ? ' salida' : ''}">${m ? `<h2>${limpio(m.que)}</h2><div class="barra"><i style="width:${Math.max(2, Math.min(100, a / m.cuesta * 100))}%"></i></div>
-    <p>${faltaDias <= 0 ? `<b>Conseguido.</b> Ya tienes los ${n(m.cuesta)} €.` : `Llevas ${n(a)} € de ${n(m.cuesta)} €. Sin fumar, lo tienes en <b>${dias(faltaDias)}</b>.`}</p>`
-    : '<h2>Ponle un nombre a ese dinero</h2><p>Un viaje, una cena, un regalo. Verás cuánto te falta.</p>'}
-    <div class="pila"><button${m ? ' class="leve"' : ''} data-ac="meta">${m ? 'Cambiar la meta' : 'Elegir una meta'}</button></div></div>
   <div class="panel"><h2>Si sigues sin fumar</h2>${barras([['En un mes', anio / 12, 'deja'], ['En un año', anio, 'deja'], ['En cinco años', anio * 5, 'deja']], anio * 5, x => `${n(x)} €`)}
     <p class="nota">Contando los ${dinero(e.gasto)} € a la semana que gastabas y los días que has marcado.</p></div>`;
+}
+function pMeta() {
+  const a = C.ahorro(e), m = e.meta, falta = Math.ceil((m.cuesta - a) / (e.gasto / 7));
+  return `${volver}<h1>Meta de ahorro</h1>
+  <div class="bote"><b>${Math.floor(avanceMeta())} %</b><span>${limpio(m.que)}</span></div>
+  <div class="panel salida"><div class="barra" style="margin-top:0"><i style="width:${Math.max(2, avanceMeta())}%"></i></div>
+    <p>${falta <= 0 ? `<b>Conseguido.</b> Ya tienes los ${dinero(m.cuesta)} €.` : `Llevas ${n(a)} € de ${dinero(m.cuesta)} €. Sin fumar, lo tienes en <b>${dias(falta)}</b>.`}</p></div>
+  <div class="pila"><button class="leve" data-ac="meta">Cambiar la meta</button></div>`;
 }
 const faltan = (s, d) => { const x = Math.ceil(s.dias - d); return `Falta${x === 1 ? '' : 'n'} ${dias(x)}`; };
 
@@ -236,13 +247,13 @@ function celebrar() {
   navigator.vibrate?.([80, 60, 160]);
 }
 
-const TIEMPOS = [['Hoy', null], ['14 días', 14], ['90 días', 90], ['1 año', 365], ['10 años', 3650]];
+const TIEMPOS = [['Al dejarlo', 0], ['Hoy', null], ['14 días', 14], ['90 días', 90], ['1 año', 365], ['10 años', 3650]];
 function pPulmon() {
   const p0 = perfil(), d = C.diasPulmon(e, Date.now()), p = C.pulmon(p0, d);
-  const ver = C.pulmon(p0, Math.max(d, vista || 0));
+  const ver = C.pulmon(p0, vista ?? d);
   return `<h1>Tus pulmones</h1><section class="panel negro">${dibujo(ver.oscuro)}
-  <div class="tiempos" role="group" aria-label="Ver los pulmones con el tiempo">${TIEMPOS.map(([t, v]) => `<button data-vista="${v || ''}" aria-pressed="${v === vista}">${t}</button>`).join('')}</div>
-  <p class="nota" style="margin-top:.6rem;text-align:center">${vista ? (d >= vista ? 'Esto ya lo has superado.' : `Una idea de cómo irían tras ${vista === 3650 ? '10 años' : vista === 365 ? '1 año' : dias(vista)} sin fumar.`) : 'Imagen orientativa: no son tus pulmones.'}</p></section>
+  <div class="tiempos" role="group" aria-label="Ver los pulmones con el tiempo">${TIEMPOS.map(([t, v]) => `<button data-vista="${v ?? ''}" aria-pressed="${v === vista}">${t}</button>`).join('')}</div>
+  <p class="nota" style="margin-top:.6rem;text-align:center">${vista === null ? 'Imagen orientativa: no son tus pulmones.' : !vista ? 'Así empiezan: negros de tanto humo.' : d >= vista ? 'Esto ya lo has superado.' : `Una idea de cómo irían tras ${vista === 3650 ? '10 años' : vista === 365 ? '1 año' : dias(vista)}.`}</p></section>
   <div class="panel"><h2>${p.estado}</h2>
     <p>Han tragado el humo de unos ${n(p.cigarros)} cigarros. Por término medio, eso los deja como los de alguien de unos <b>${p.edadPulmon} años</b>${p.edadExtra ? `, ${p.edadExtra} más de los que tienes` : ''}.</p>
     <p class="nota">Es una estimación. Solo una espirometría, que se pide en el centro de salud, dice cómo están de verdad.</p></div>
@@ -341,9 +352,9 @@ function respirar(i) {
 }
 
 /* ---------- Pulmones ---------- */
-// Tres fotos del mismo modelo 3D (limpio, manchado y negro) que se funden según el daño.
-const capas = o => [1, Math.min(1, o * 2), Math.max(0, o * 2 - 1)];
-const FOTOS = ['pulmon-0.webp', 'pulmon-1.webp', 'pulmon-2.webp'];
+// Cinco fotos del mismo modelo 3D, de limpio a negro carbón, que se funden según el daño.
+const FOTOS = ['pulmon-0.webp', 'pulmon-1.webp', 'pulmon-2.webp', 'pulmon-3.webp', 'pulmon-4.webp'];
+const capas = o => FOTOS.map((_, i) => Math.min(1, Math.max(0, o * 4 - i + 1)));
 function dibujo(o) {
   return `<div class="pulmones" role="img" aria-label="Imagen de unos pulmones, ${o > .6 ? 'muy oscuros' : o > .3 ? 'algo oscuros' : 'casi limpios'}"><div class="respira">${capas(o).map((a, i) => `<img src="${FOTOS[i]}" alt="" width="900" height="873" style="opacity:${a.toFixed(3)}">`).join('')}</div></div>`;
 }
@@ -448,7 +459,7 @@ document.addEventListener('click', ev => {
   else if (b.dataset.ir) { pantalla = b.dataset.ir; vista = null; pintar(); scrollTo(0, 0); }
   else if ('vista' in b.dataset) {
     const fotos = () => [...app.querySelectorAll('.pulmones img')], antes = fotos().map(i => i.style.opacity);
-    vista = Number(b.dataset.vista) || null; pintar();
+    vista = b.dataset.vista === '' ? null : Number(b.dataset.vista); pintar();
     if (!matchMedia('(prefers-reduced-motion:reduce)').matches) fotos().forEach((i, k) => i.animate([{ opacity: antes[k] }, { opacity: i.style.opacity }], { duration: 1100, easing: 'ease-in-out' }));
   }
   else if (b.dataset.ac) acciones[b.dataset.ac]();
@@ -465,7 +476,7 @@ document.addEventListener('submit', ev => {
     const que = v('que').trim(), cuesta = euros(v('cuesta'));
     if (!que) return error(f, 'Escribe para qué quieres el dinero.');
     if (!(cuesta > 0 && cuesta <= 100000)) return error(f, 'Pon cuánto cuesta, en euros.');
-    dialogo.close(); return guardar({ ...e, meta: { que, cuesta } });
+    dialogo.close(); pantalla = 'meta'; scrollTo(0, 0); return guardar({ ...e, meta: { que, cuesta } });
   }
   const d = { nombre: v('nombre').trim(), edad: Number(v('edad')), anios: Number(v('anios')), cigs: Number(v('cigs')), sexo: v('sexo'), deporte: v('deporte') === 'si', gasto: euros(v('gasto')), motivo: v('motivo').trim(), fichaEl: hoy() };
   const mal = ['nombre', 'edad', 'anios', 'cigs', 'gasto', 'motivo'].map(id => revisar(id, v(id), d)).find(Boolean);

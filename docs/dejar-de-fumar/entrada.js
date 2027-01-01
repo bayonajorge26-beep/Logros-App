@@ -1,8 +1,9 @@
 /* Entrada: el humo llena la pantalla, el cigarro se parte y todo se enfoca. Se salta con un toque. */
 let entrando = false;
-(() => {
-  const capa = document.querySelector('#entrada');
-  if (matchMedia('(prefers-reduced-motion:reduce)').matches) { capa.remove(); return; }
+const moldeEntrada = document.querySelector('#entrada').cloneNode(true);
+function verEntrada(capa) {
+  if (entrando) return;
+  if (!capa) { capa = moldeEntrada.cloneNode(true); document.body.prepend(capa); }
   entrando = true;
   document.documentElement.classList.add('entrando');
   const lienzo = capa.querySelector('canvas'), g = lienzo.getContext('2d');
@@ -33,7 +34,7 @@ let entrando = false;
   const t0 = performance.now(); let partido = false, acabado = false;
   function fin() {
     if (acabado) return; acabado = true; entrando = false;
-    document.documentElement.classList.remove('entrando'); capa.remove();
+    document.documentElement.classList.remove('entrando', 'enfocando'); capa.remove();
     dispatchEvent(new Event('entrada-lista'));
   }
   function cuadro(ahora) {
@@ -56,4 +57,11 @@ let entrando = false;
   capa.addEventListener('pointerdown', fin);
   // Si el móvil se queda atascado, la app se abre igualmente.
   setTimeout(fin, FIN + 1200);
-})();
+}
+{
+  const capa = document.querySelector('#entrada');
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) capa.remove();
+  // Si se abre en segundo plano, espera a que se vea.
+  else if (document.hidden) document.addEventListener('visibilitychange', () => verEntrada(capa), { once: true });
+  else verEntrada(capa);
+}
