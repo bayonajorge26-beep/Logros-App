@@ -52,3 +52,17 @@ t('restar tiempo sin fumar', () => {
 t('riesgos: quien no ha fumado siempre es el más bajo', () => {
   for (const sexo of ['h', 'm']) for (const cigs of [1, 20]) for (const anios of [1, 30]) { const y = C.riesgos({ edad: 60, anios, cigs, sexo, deporte: true }); a.ok(y.cancer.nunca <= y.cancer.deja && y.epoc.nunca < y.epoc.deja && y.corazon.nunca < y.corazon.sigue); }
 });
+t('ahorro: cuenta los días limpios, también los de antes de un desliz', () => {
+  a.equal(C.ahorro({ ...b, gasto: 35 }), 45); a.equal(C.ahorro({ ...b, gasto: 35, totalPrevio: 7 }), 80); a.equal(C.ahorro(b), 0);
+  a.equal(Math.round(C.gastado(35, 10)), 18263);
+});
+t('copia: ida y vuelta, y rechaza lo que no cuadra', () => {
+  const d = { ...b, nombre: 'Ana', sexo: 'm', deporte: false, fichaEl: '2026-12-20', hora: 21, vencidas: 2, rangoVisto: 0, motivo: 'Mis nietos', gasto: 35.5, meta: { que: 'Un viaje', cuesta: 600 } };
+  const lee = (x, app = 'sin-humo') => C.leerCopia(JSON.stringify({ app, datos: x }), '2026-12-29');
+  a.deepEqual(lee(d), d);
+  a.equal(lee({ ...d, sobra: 1 }).sobra, undefined);
+  a.equal(lee({ ...d, rachaDesde: null }).pulmonTs, null);
+  a.ok(lee({ ...d, rachaDesde: '2026-12-30', marcadoHasta: null }));
+  for (const mal of [{ edad: '<b>' }, { rachaDesde: '2027-02-01' }, { marcadoHasta: '2026-12-30' }, { fichaEl: '2026-13-40' }, { cigs: 0 }, { nombre: '' }, { pulmonTs: 'x' }]) a.equal(lee({ ...d, ...mal }), null, JSON.stringify(mal));
+  a.equal(lee(d, 'otra'), null); a.equal(C.leerCopia('hola', '2026-12-29'), null); a.equal(C.leerCopia('null', '2026-12-29'), null);
+});

@@ -28,7 +28,7 @@ background:var(--boton);box-shadow:inset 0 2px 3px rgba(255,255,255,.5),inset 0 
 .boton.leve,button.leve{color:var(--tinta)}
 button.hecho{color:var(--enlace);cursor:default}
 button:active{transform:scale(.98)}
-button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--acento);outline-offset:3px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--acento);outline-offset:3px}
 .pila{display:grid;gap:.85rem;margin-top:1.5rem}
 .panel{border-radius:1.75rem;padding:1.35rem;margin-top:1.25rem}
 .panel h2{margin:0 0 .4rem}
@@ -49,7 +49,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 .cifras b{display:block;font-size:1.5rem;font-variant-numeric:tabular-nums}
 
 /* Pulmones */
-.pulmones{display:block;width:min(100%,20rem);margin:1rem auto .5rem;filter:drop-shadow(0 16px 18px rgba(70,50,100,.28))}
+.pulmones{width:min(100%,20rem);margin:.5rem auto;filter:drop-shadow(0 14px 16px rgba(20,8,2,.5))}
+.pulmones .respira{position:relative}.pulmones img{display:block;width:100%;height:auto}.pulmones img+img{position:absolute;inset:0}
 .pulmones .respira{transform-origin:50% 45%;animation:r 5s ease-in-out infinite}
 @keyframes r{50%{transform:scale(1.035)}}
 .tiempos{display:grid;grid-template-columns:repeat(5,1fr);gap:.15rem;margin-top:.75rem;padding:.3rem;border-radius:2rem}
@@ -68,7 +69,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 
 /* Preguntas y ajustes */
 label{display:block;font-weight:700;margin-top:1.25rem}
-input,select{font:600 1.375rem/1.2 var(--letra);color:var(--tinta);width:100%;min-height:3.75rem;margin-top:.5rem;padding:.6rem 1.35rem;border:1.5px solid #9b8b81;border-radius:2rem;background:rgba(255,255,255,.82);box-shadow:inset 0 2px 5px rgba(70,40,24,.12);-webkit-appearance:none;appearance:none}
+input,select,textarea{font:600 1.375rem/1.2 var(--letra);color:var(--tinta);width:100%;min-height:3.75rem;margin-top:.5rem;padding:.6rem 1.35rem;border:1.5px solid #9b8b81;border-radius:2rem;background:rgba(255,255,255,.82);box-shadow:inset 0 2px 5px rgba(70,40,24,.12);-webkit-appearance:none;appearance:none}
 select{padding-right:3rem;background:rgba(255,255,255,.82) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10' fill='none' stroke='%23b93c0b' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M2 2l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 1.3rem center}
 .grande input{font-size:2rem;min-height:4.75rem;margin-top:1.5rem;border-radius:2.4rem}
 .error{color:var(--rojo);font-weight:700;margin-top:1rem}
@@ -122,7 +123,7 @@ body:has(#rueda:not([hidden])) main>h1{padding-right:3.75rem;min-height:2.25rem}
 .volver::before{content:"";width:.6rem;height:.6rem;border:solid var(--acento);border-width:0 0 3px 3px;border-radius:2px;transform:rotate(45deg)}
 /* Hoy */
 .texto{background:none;border:0;box-shadow:none;color:var(--suave);min-height:3rem;margin-top:.35rem;text-decoration:underline;text-underline-offset:.25rem}
-.hoy{text-align:center;padding:1rem;margin-top:.6rem}.hoy .pulmones{width:10rem;margin:.25rem auto .75rem}
+.hoy{text-align:center;padding:1rem;margin-top:.6rem}.hoy .pulmones{width:11rem;margin:.25rem auto .75rem}
 .par{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}.par button{font-size:1.0625rem;padding:.7rem .6rem;border-radius:1.5rem;text-wrap:balance}
 .dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:.7rem}.dos select{font-size:1.375rem;min-height:4.75rem;margin-top:1.5rem;border-radius:2.4rem}
 /* Gráficos de barras */
@@ -176,3 +177,13 @@ h1+.etapas{margin-top:1.5rem}.golpes+p{margin-top:1.25rem}
 .cigarro [fill="#8a5a34"]{opacity:0}.roto [fill="#8a5a34"]{opacity:1}
 nav a,nav button{flex:1 1 auto}
 @media (max-width:389px){nav a,nav button{font-size:.8125rem;padding-left:.45rem;padding-right:.45rem}}
+/* Motivo, dinero y compartir */
+textarea{font-size:1.25rem;line-height:1.35;border-radius:1.6rem;padding:1rem 1.25rem;resize:none}
+.grande textarea{margin-top:1.5rem}
+.ideas{display:flex;flex-wrap:wrap;gap:.55rem;margin-top:.9rem}.ideas button{width:auto;min-height:3rem;padding:.5rem 1rem;font-size:1.0625rem}
+.motivo{background:linear-gradient(120deg,rgba(255,255,255,.9),rgba(255,206,166,.8))}.motivo small{font-size:1rem;color:var(--suave);font-weight:600}
+.motivo p{font-size:1.375rem;line-height:1.3;font-weight:700;margin-top:.2rem;overflow-wrap:anywhere}
+.dinero{margin-top:1rem;justify-items:start;padding-left:1.5rem;padding-right:1.5rem;grid-template-columns:1fr auto;text-align:left;font-weight:600}.dinero b{font-size:1.4375rem}
+.dinero::after{content:"";width:.6rem;height:.6rem;border:solid var(--acento);border-width:3px 3px 0 0;border-radius:2px;transform:rotate(45deg)}
+.bote{text-align:center;margin:1.5rem 0}.bote b{display:block;font-size:4.25rem;line-height:1;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums}.bote span{font-size:1.1875rem;font-weight:600}
+.tarjeta{display:block;width:min(100%,15rem);margin:1rem auto 0;border-radius:1.25rem}

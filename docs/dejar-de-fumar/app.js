@@ -25,11 +25,11 @@ const perfil = () => {
 
 /* ---------- Pantallas ---------- */
 function pintar() {
-  const suelta = !e || ['verdad', 'riesgos', 'ganas', 'ajustes', 'mejora'].includes(pantalla);
+  const suelta = !e || ['verdad', 'riesgos', 'ganas', 'ajustes', 'mejora', 'dinero'].includes(pantalla);
   menu.hidden = suelta; rueda.hidden = suelta;
   if (pantalla !== 'ganas') clearTimeout(reloj);
   menu.querySelectorAll('button').forEach(b => b.dataset.ir === pantalla ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  app.innerHTML = !e ? (!instalada() && !saltar && (iphone || android) ? pInstalar() : pBienvenida()) : { hoy: pHoy, pulmon: pPulmon, ajustes: pAjustes, verdad: pVerdad, riesgos: pRiesgos, rangos: pRangos, mejora: pMejora, calma: pCalma, ganas: pGanas }[pantalla]();
+  app.innerHTML = !e ? (!instalada() && !saltar && (iphone || android) ? pInstalar() : pBienvenida()) : { hoy: pHoy, pulmon: pPulmon, ajustes: pAjustes, verdad: pVerdad, riesgos: pRiesgos, rangos: pRangos, mejora: pMejora, dinero: pDinero, calma: pCalma, ganas: pGanas }[pantalla]();
   if (e && pantalla === 'hoy') celebrar();
 }
 
@@ -45,19 +45,26 @@ function pInstalar() {
 /* Bienvenida: una pregunta por pantalla. */
 const PASOS = [
   { id: 'nombre', q: '¿Cómo te llamas?' },
+  { id: 'motivo', q: '¿Por qué quieres dejar de fumar?', nota: 'Escríbelo con tus palabras. Te lo recordaré cuando tengas ganas.', ideas: ['Por mi familia', 'Por mi salud', 'Porque me ahogo', 'Por el dinero'] },
   { id: 'sexo', q: '¿Eres hombre o mujer?', nota: 'Cambia la esperanza de vida y lo que te quita cada cigarro.', op: [['h', 'Hombre'], ['m', 'Mujer']] },
   { id: 'edad', q: '¿Cuántos años tienes?' },
   { id: 'deporte', q: '¿Haces deporte?', nota: 'Cuenta caminar a buen paso varias veces por semana.', op: [['si', 'Sí'], ['no', 'No']] },
   { id: 'anios', q: '¿Cuántos años llevas fumando?', nota: 'Más o menos. Si ya lo has dejado, los que fumaste.' },
   { id: 'cigs', q: '¿Cuántos cigarros fumas al día, de media?', nota: 'Sé sincero contigo: nadie más lo va a ver.' },
+  { id: 'gasto', q: '¿Cuánto dinero te gastas a la semana en tabaco?', nota: 'En euros, más o menos. Si ya lo has dejado, lo que te gastabas.' },
   { id: 'sigue', q: '¿Sigues fumando?', op: [['si', 'Sí, sigo fumando'], ['no', 'No, ya lo he dejado']] },
   { id: 'tiempo', q: '¿Cuánto llevas sin fumar?' },
 ];
 const limpio = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const entrada = (id, v) => id === 'nombre' ? `<input id="nombre" type="text" maxlength="30" autocomplete="given-name" value="${limpio(v ?? '')}"`
-  : `<input id="${id}" type="number" inputmode="numeric" value="${v ?? ''}"`;
+const entrada = (id, v) => id === 'nombre' ? `<input id="nombre" type="text" maxlength="30" autocomplete="given-name" value="${limpio(v ?? '')}">`
+  : id === 'motivo' ? `<textarea id="motivo" rows="3" maxlength="200">${limpio(v ?? '')}</textarea>`
+  : id === 'gasto' ? `<input id="gasto" type="text" inputmode="decimal" autocomplete="off" value="${v === undefined ? '' : String(v).replace('.', ',')}">`
+  : `<input id="${id}" type="number" inputmode="numeric" value="${v ?? ''}">`;
+const euros = v => v.trim() ? Number(v.replace(/[€\s]/g, '').replace(',', '.')) : NaN;
 function revisar(id, v, d) {
   const x = Number(v);
+  if (id === 'motivo' && !v.trim()) return 'Escribe tu motivo, aunque sea corto.';
+  if (id === 'gasto' && !(euros(v) >= 0 && euros(v) <= 1000)) return 'Pon los euros que gastas a la semana, por ejemplo 35.';
   if (id === 'nombre' && !v.trim()) return 'Escribe tu nombre.';
   if (id === 'edad' && !(x >= 16 && x <= 110)) return 'Revisa tu edad.';
   if (id === 'anios' && !(x > 0 && x <= d.edad - 5)) return 'Revisa los años: no cuadran con tu edad.';
@@ -76,28 +83,30 @@ function pBienvenida() {
   return `<div class="barra" style="margin:0 0 2rem"><i style="width:${(paso + 1) / PASOS.length * 100}%"></i></div>
   ${paso ? '' : '<p class="nota" style="margin-bottom:.5rem">Unas preguntas y te digo la verdad. Tus respuestas no salen de este móvil.</p>'}
   <form id="paso" novalidate><h1>${x.op || x.id === 'tiempo' ? x.q : `<label for="${x.id}" style="margin:0">${x.q}</label>`}</h1>${x.nota ? `<p class="nota" style="margin-top:.5rem">${x.nota}</p>` : ''}
-  ${x.op ? '' : x.id === 'tiempo' ? campoTiempo() : `<div class="grande">${entrada(x.id, v)}></div>`}<p class="error" role="alert" hidden></p>
-  <div class="pila">${x.op ? x.op.map(([k, t]) => `<button type="button" data-op="${k}">${t}</button>`).join('') : '<button>Seguir</button>'}${paso ? '<button type="button" class="leve" data-ac="atras">Atrás</button>' : ''}</div></form>`;
+  ${x.op ? '' : x.id === 'tiempo' ? campoTiempo() : `<div class="grande">${entrada(x.id, v)}</div>${x.ideas ? `<div class="ideas">${x.ideas.map(t => `<button type="button" class="leve" data-idea="${t}">${t}</button>`).join('')}</div>` : ''}`}<p class="error" role="alert" hidden></p>
+  <div class="pila">${x.op ? x.op.map(([k, t]) => `<button type="button" data-op="${k}">${t}</button>`).join('') : '<button>Seguir</button>'}${paso ? '<button type="button" class="leve" data-ac="atras">Atrás</button>' : '<button type="button" class="texto" data-ac="recuperar">Ya la usaba: recuperar mi copia</button>'}</div></form>`;
 }
 function responder(valor) {
   const x = PASOS[paso], mal = revisar(x.id, valor, ficha);
   if (mal) return error(app, mal);
-  ficha[x.id] = ['edad', 'anios', 'cigs'].includes(x.id) ? Number(valor) : valor.trim();
+  ficha[x.id] = ['edad', 'anios', 'cigs'].includes(x.id) ? Number(valor) : x.id === 'gasto' ? euros(valor) : valor.trim();
   if (ficha.sigue === 'si' && x.id === 'sigue') return terminar();
-  paso++; pintar(); app.querySelector('input')?.focus();
+  paso++; pintar(); app.querySelector('input,textarea')?.focus();
 }
 function terminar(desde) {
-  const { nombre, sexo, edad, deporte, anios, cigs } = ficha;
+  const { nombre, sexo, edad, deporte, anios, cigs, motivo, gasto } = ficha;
   navigator.storage?.persist?.().catch(() => {});
   pantalla = 'verdad';
-  guardar({ hora: 21, mejor: 0, totalPrevio: 0, nombre, sexo, edad, deporte: deporte === 'si', anios, cigs, fichaEl: hoy(), ...(desde ? llevaDesde(desde) : { rachaDesde: null, marcadoHasta: null, pulmonTs: null }) });
+  guardar({ hora: 21, mejor: 0, totalPrevio: 0, nombre, sexo, edad, deporte: deporte === 'si', anios, cigs, motivo, gasto, fichaEl: hoy(), ...(desde ? llevaDesde(desde) : { rachaDesde: null, marcadoHasta: null, pulmonTs: null }) });
   scrollTo(0, 0);
 }
 const pEditar = () => `<h1>Tus datos</h1><form id="editar" novalidate>
-  ${[['nombre', 'Nombre'], ['edad', 'Edad'], ['anios', 'Años fumando'], ['cigs', 'Cigarros al día, de media']].map(([id, t]) => `<label for="${id}">${t}</label>${entrada(id, id === 'edad' ? Math.floor(perfil().edad) : id === 'anios' ? Math.round(perfil().anios) : e[id])}>`).join('')}
+  ${[['nombre', 'Nombre'], ['edad', 'Edad'], ['anios', 'Años fumando'], ['cigs', 'Cigarros al día, de media'], ['gasto', 'Euros a la semana en tabaco'], ['motivo', 'Por qué quieres dejarlo']].map(([id, t]) => `<label for="${id}">${t}</label>${entrada(id, id === 'edad' ? Math.floor(perfil().edad) : id === 'anios' ? Math.round(perfil().anios) : e[id])}`).join('')}
   <label for="sexo">Sexo</label><select id="sexo"><option value="h">Hombre</option><option value="m"${e.sexo === 'm' ? ' selected' : ''}>Mujer</option></select>
   <label for="deporte">¿Haces deporte?</label><select id="deporte"><option value="si">Sí</option><option value="no"${e.deporte ? '' : ' selected'}>No</option></select>
   <p class="error" role="alert" hidden></p><div class="pila"><button>Guardar</button><button type="button" class="leve" data-cerrar>Cancelar</button></div></form>`;
+
+const motivo = (t = 'Lo dejas por esto') => e.motivo ? `<div class="panel motivo"><small>${t}</small><p>${limpio(e.motivo)}</p></div>` : '';
 
 /* ---------- La verdad ---------- */
 const miVida = () => {
@@ -122,8 +131,10 @@ function pVerdad() {
   <ul class="golpes">
     <li><b>${rato(v.minDia)}</b> de vida perdidos cada día. ${veces(e.cigs)}, ${cada}.</li>
     <li><b>${dias(v.diasAnio)}</b> de vida perdidos cada año.</li>
+    ${e.gasto ? `<li><b>${n(C.gastado(e.gasto, perfil().anios))} €</b> quemados en ${n(perfil().anios)} ${n(perfil().anios) === '1' ? 'año' : 'años'} fumando, si siempre ${fuma ? 'has gastado' : 'gastaste'} lo mismo.</li>` : ''}
     <li><b>${p.edadPulmon} años</b> es la edad que podrían tener tus pulmones.</li>
   </ul>
+  ${motivo(fuma ? 'Lo quieres dejar por esto' : 'Lo dejaste por esto')}
   <div class="panel salida"><h2>Nunca es tarde</h2>
     <p>${fuma ? 'Si lo dejas hoy, recuperas' : 'Al dejarlo has recuperado'}, de media, unos <b>${tiempo(v.gana)}</b> de vida${n(v.deja) !== n(v.sigue) ? ` y tu esperanza sube a unos <b>${n(v.deja)}</b>` : ''}. ${fuma ? 'Cuanto antes, más años.' : 'No los devuelvas.'}</p>
     <p>${fuma ? 'Tu cuerpo empieza a notarlo en minutos. Los pulmones, en unas semanas.' : 'Cada día sin fumar cuenta.'}</p></div>
@@ -168,7 +179,21 @@ function pHoy() {
   : manana ? '<p class="frase">Hoy has vuelto a cero. Mañana es tu día 1. Sin excusas.</p>'
   : `${C.marcado(e, hoy()) ? '<button class="hecho" disabled>Hoy ya está marcado ✓</button>' : '<button data-ac="marcar">Hoy no he fumado</button>'}<button class="texto" data-ac="fume">He fumado</button>`}
   <section class="panel negro hoy"><h2>Tus pulmones hoy</h2>${dibujo(oscuro)}
-    <div class="par"><button class="leve" data-ir="mejora">Cómo vas a ir mejorando</button><button class="leve" data-ir="pulmon">Evolución de tus pulmones</button></div></section>`;
+    <div class="par"><button class="leve" data-ir="mejora">Cómo vas a ir mejorando</button><button class="leve" data-ir="pulmon">Evolución de tus pulmones</button></div></section>
+  ${e.gasto === 0 ? '' : `<button class="leve dinero" data-${e.gasto ? 'ir="dinero"' : 'ac="editar"'}>${!e.gasto ? '¿Cuánto llevas ahorrado?' : C.total(e) ? `<span><b>${n(C.ahorro(e))} €</b> ahorrados</span>` : `<span>Ahorras <b>${dinero(e.gasto)} €</b> cada semana</span>`}</button>`}`;
+}
+/* ---------- Dinero ---------- */
+const dinero = x => x.toLocaleString('es-ES', { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 });
+function pDinero() {
+  const a = C.ahorro(e), anio = e.gasto * 365 / 7, m = e.meta, faltaDias = m ? Math.ceil((m.cuesta - a) / (e.gasto / 7)) : 0;
+  return `${volver}<h1>Tu dinero</h1>
+  <div class="bote"><b>${n(a)} €</b><span>que no se han hecho humo</span></div>
+  <div class="panel${m ? ' salida' : ''}">${m ? `<h2>${limpio(m.que)}</h2><div class="barra"><i style="width:${Math.max(2, Math.min(100, a / m.cuesta * 100))}%"></i></div>
+    <p>${faltaDias <= 0 ? `<b>Conseguido.</b> Ya tienes los ${n(m.cuesta)} €.` : `Llevas ${n(a)} € de ${n(m.cuesta)} €. Sin fumar, lo tienes en <b>${dias(faltaDias)}</b>.`}</p>`
+    : '<h2>Ponle un nombre a ese dinero</h2><p>Un viaje, una cena, un regalo. Verás cuánto te falta.</p>'}
+    <div class="pila"><button${m ? ' class="leve"' : ''} data-ac="meta">${m ? 'Cambiar la meta' : 'Elegir una meta'}</button></div></div>
+  <div class="panel"><h2>Si sigues sin fumar</h2>${barras([['En un mes', anio / 12, 'deja'], ['En un año', anio, 'deja'], ['En cinco años', anio * 5, 'deja']], anio * 5, x => `${n(x)} €`)}
+    <p class="nota">Contando los ${dinero(e.gasto)} € a la semana que gastabas y los días que has marcado.</p></div>`;
 }
 const faltan = (s, d) => { const x = Math.ceil(s.dias - d); return `Falta${x === 1 ? '' : 'n'} ${dias(x)}`; };
 
@@ -193,6 +218,7 @@ function pRangos() {
   return `<h1>Tu rango</h1>
   <div class="podio">${i >= 0 ? emblema(i, 'gran') : emblema(0, 'gran apagado')}<h2>${i >= 0 ? C.RANGOS[i].nombre : 'Sin rango'}</h2>
     ${s ? `<div class="barra"><i style="width:${Math.max(3, (r - base) / (s.dias - base) * 100)}%"></i></div>` : ''}<p>${paraSubir(r)}</p></div>
+  ${r ? '<div class="pila" style="margin-top:0"><button data-ac="compartir">Compartir mi logro</button></div>' : ''}
   ${C.total(e) ? `<div class="cifras"><div><b>${n(C.mejor(e))}</b>mejor racha</div><div><b>${rato(C.total(e) * miVida().minDia)}</b>de vida salvados</div></div>` : ''}
   <p class="aviso">Fuma un solo día y lo pierdes todo: racha, rango y logros.</p>
   <ol class="rangos">${C.RANGOS.map((x, j) => `<li class="${j <= i ? 'ganado' : ''}"${j === i ? ' aria-current="true"' : ''}>${emblema(j, 'lista' + (j <= i ? '' : ' apagado'))}<div><b>${x.nombre}</b><small>${x.dias < 365 ? dias(x.dias) : x.dias === 365 ? '1 año' : `${x.dias / 365} años`} sin fumar</small></div>${j <= i ? '<strong role="img" aria-label="Logrado">✓</strong>' : ''}</li>`).join('')}</ol>`;
@@ -206,7 +232,7 @@ function celebrar() {
   try { localStorage.setItem(CLAVE, JSON.stringify(e)); } catch {}
   const x = C.RANGOS[i], papel = Array.from({ length: 36 }, (_, j) => `<i style="left:${(j * 37) % 100}%;background:${['var(--acento2)', 'var(--dulce)', 'var(--vivo)', '#1d1613'][j % 4]};animation-delay:${(j * 7 % 12) / 10}s"></i>`).join('');
   abrir(`<div class="fiesta"><div class="confeti" aria-hidden="true">${papel}</div>${emblema(i, 'gran sube')}<p>Subes de rango</p><h1>${x.nombre}</h1>
-    <p>Enhorabuena, ${limpio(e.nombre)}. ${x.frase}</p></div><div class="pila"><button data-cerrar>A por el siguiente</button></div>`);
+    <p>Enhorabuena, ${limpio(e.nombre)}. ${x.frase}</p></div><div class="pila"><button data-ac="compartir">Compartirlo</button><button class="leve" data-cerrar>A por el siguiente</button></div>`);
   navigator.vibrate?.([80, 60, 160]);
 }
 
@@ -216,7 +242,7 @@ function pPulmon() {
   const ver = C.pulmon(p0, Math.max(d, vista || 0));
   return `<h1>Tus pulmones</h1><section class="panel negro">${dibujo(ver.oscuro)}
   <div class="tiempos" role="group" aria-label="Ver los pulmones con el tiempo">${TIEMPOS.map(([t, v]) => `<button data-vista="${v || ''}" aria-pressed="${v === vista}">${t}</button>`).join('')}</div>
-  <p class="nota" style="margin-top:.6rem;text-align:center">${vista ? (d >= vista ? 'Esto ya lo has superado.' : `Así irían tras ${vista === 3650 ? '10 años' : vista === 365 ? '1 año' : dias(vista)} sin fumar.`) : 'Dibujo orientativo, no es una radiografía.'}</p></section>
+  <p class="nota" style="margin-top:.6rem;text-align:center">${vista ? (d >= vista ? 'Esto ya lo has superado.' : `Una idea de cómo irían tras ${vista === 3650 ? '10 años' : vista === 365 ? '1 año' : dias(vista)} sin fumar.`) : 'Imagen orientativa: no son tus pulmones.'}</p></section>
   <div class="panel"><h2>${p.estado}</h2>
     <p>Han tragado el humo de unos ${n(p.cigarros)} cigarros. Por término medio, eso los deja como los de alguien de unos <b>${p.edadPulmon} años</b>${p.edadExtra ? `, ${p.edadExtra} más de los que tienes` : ''}.</p>
     <p class="nota">Es una estimación. Solo una espirometría, que se pide en el centro de salud, dice cómo están de verdad.</p></div>
@@ -239,6 +265,9 @@ function pAjustes() {
     <label for="hora">Hora</label><select id="hora">${Array.from({ length: 16 }, (_, i) => i + 8).map(h => `<option value="${h}"${h === (e.hora || 21) ? ' selected' : ''}>${h}:00</option>`).join('')}</select>
     <div class="pila">${avisos()}</div>
     <p class="nota" style="margin-top:.8rem">${iphone ? 'Se abrirá el calendario: pulsa Añadir.' : 'Se abrirá Google Calendar: elige la notificación a la hora del evento y pulsa Guardar.'} Si cambias la hora, borra antes el aviso anterior.</p></div>
+  <div class="panel"><h2>Copia de seguridad</h2><p>Si borras la app o cambias de móvil, pierdes la racha. Guarda una copia en Archivos o envíatela.</p>
+    <div class="pila"><button data-ac="guardarCopia">Guardar una copia</button><button class="leve" data-ac="recuperar">Recuperar una copia</button></div>
+    <p class="nota" style="margin-top:.8rem">Lleva tus datos dentro: no la compartas.</p></div>
   <div class="pila"><button class="leve" data-ac="editar">Cambiar mis datos</button><button class="leve" data-ac="borrar">Empezar de cero</button></div>
   <details><summary>De dónde salen los datos</summary>
     <p>Los plazos son de la <a href="https://www.who.int/news-room/q-a-detail/health-benefits-of-smoking-cessation" target="_blank" rel="noopener">OMS</a>, los <a href="https://www.cdc.gov/tobacco/about/benefits-of-quitting.html" target="_blank" rel="noopener">CDC</a> y la <a href="https://www.cancer.org/healthy/stay-away-from-tobacco/benefits-of-quitting-smoking-over-time.html" target="_blank" rel="noopener">American Cancer Society</a>. Cada persona lleva su ritmo.</p>
@@ -246,7 +275,7 @@ function pAjustes() {
     <p>La esperanza de vida es la de España por edad y sexo (INE, 2024). Lo que quita el tabaco y lo que se recupera al dejarlo viene de <a href="https://www.elsevier.com/about/press-releases/attention-seniors-its-never-too-late-to-stop-smoking" target="_blank" rel="noopener">un estudio de Estados Unidos</a>, y los minutos por cigarro, de <a href="https://pubmed.ncbi.nlm.nih.gov/39734064/" target="_blank" rel="noopener">otro británico</a>. Son medias, no el destino de nadie.</p>
     <p>Los riesgos de enfermar combinan estudios sobre <a href="https://pubmed.ncbi.nlm.nih.gov/10926586/" target="_blank" rel="noopener">cáncer de pulmón</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2409903" target="_blank" rel="noopener">cigarros al día</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2121175" target="_blank" rel="noopener">EPOC</a>, <a href="https://www.eurekalert.org/news-releases/934948" target="_blank" rel="noopener">corazón</a> y ejercicio (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6349707/" target="_blank" rel="noopener">pulmón</a>, <a href="https://www.eurekalert.org/news-releases/709936" target="_blank" rel="noopener">EPOC</a> y <a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3315253/" target="_blank" rel="noopener">corazón</a>). Ajustarlos a tus años, tus cigarros y tu deporte es una aproximación de esta app.</p>
     <p>Los consejos contra la ansiedad salen del <a href="https://www.cancer.gov/about-cancer/causes-prevention/risk/tobacco/withdrawal-fact-sheet" target="_blank" rel="noopener">Instituto Nacional del Cáncer de Estados Unidos</a>, de <a href="https://smokefree.gov/challenges-when-quitting/cravings-triggers/how-manage-cravings" target="_blank" rel="noopener">Smokefree</a>, de <a href="https://pubmed.ncbi.nlm.nih.gov/22861822/" target="_blank" rel="noopener">un análisis de 17 estudios sobre ejercicio</a> y de las revisiones Cochrane sobre <a href="https://www.cochrane.org/evidence/CD013522_does-stopping-smoking-improve-mental-health" target="_blank" rel="noopener">salud mental</a> y <a href="https://www.cochrane.org/evidence/CD015226_how-effective-are-medications-and-e-cigarettes-quitting-smoking-and-what-works-best" target="_blank" rel="noopener">tratamientos</a>.</p>
-    <p>El color del dibujo es ilustrativo.</p></details>
+    <p>La imagen de los pulmones está hecha por ordenador y es ilustrativa: cuánto se oscurece o se aclara no sale de ningún estudio. Parte de la mancha negra del tabaco se queda.</p></details>
   <p class="nota" style="margin-top:1rem">Esta app no sustituye al médico. Si te ahogas, toses sangre o te duele el pecho, pide ayuda médica ya.</p>`;
 }
 function avisos() {
@@ -296,6 +325,7 @@ function pCalma() {
 function pGanas() {
   return `<button class="volver" data-ir="calma">Volver</button><h1>Aguanta. Esto se pasa.</h1>
   <p class="lead">Un cigarro te quita ${miVida().porCigarro} minutos de vida. Las ganas duran menos.</p>
+  ${motivo()}
   <div class="aire" id="aire"><span><b id="orden">10 veces</b><small id="cuenta">Nariz dentro, boca fuera</small></span></div>
   <div class="pila" id="tras"><button data-ac="respirar">Empezar a respirar</button></div>
   <p class="frase">${TRUCOS[new Date().getMinutes() % 4][1]}</p>`;
@@ -310,27 +340,71 @@ function respirar(i) {
   reloj = setTimeout(() => { if (!$('#orden')) return; o.textContent = 'Suéltalo'; a.className = 'aire'; reloj = setTimeout(() => respirar(i + 1), 6000); }, 4000);
 }
 
-/* ---------- Dibujo ---------- */
+/* ---------- Pulmones ---------- */
+// Tres fotos del mismo modelo 3D (limpio, manchado y negro) que se funden según el daño.
+const capas = o => [1, Math.min(1, o * 2), Math.max(0, o * 2 - 1)];
+const FOTOS = ['pulmon-0.webp', 'pulmon-1.webp', 'pulmon-2.webp'];
 function dibujo(o) {
-  const mez = (a, b) => `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * o)).join()})`;
-  const claro = mez([244, 154, 140], [104, 88, 88]), base = mez([222, 98, 84], [62, 54, 58]);
-  let s = 7; const az = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  let manchas = '';
-  for (let i = 0; i < 70; i++) { const x = 20 + az() * 280, y = 60 + az() * 225, r = 2 + az() * 8; if (i / 70 < o) manchas += `<circle cx="${x | 0}" cy="${y | 0}" r="${r.toFixed(1)}"/>`; }
-  const izq = 'M136 92C132 58 110 40 88 58C48 90 20 158 18 226C17 262 32 280 58 272C88 263 118 258 132 240C142 224 138 130 136 92Z';
-  const der = 'M184 92C188 58 210 40 232 58C272 90 300 158 302 226C303 262 288 280 262 272C236 264 214 260 200 244C186 228 208 208 198 184C186 164 182 130 184 92Z';
-  return `<svg class="pulmones" viewBox="0 0 320 290" role="img" aria-label="Dibujo de unos pulmones, ${o > .6 ? 'muy oscuros' : o > .3 ? 'algo oscuros' : 'casi limpios'}">
-  <defs><radialGradient id="g" cx="50%" cy="35%" r="75%"><stop offset="0" stop-color="${claro}"/><stop offset="1" stop-color="${base}"/></radialGradient><clipPath id="c"><path d="${izq}"/><path d="${der}"/></clipPath></defs>
-  <g class="respira"><path d="${izq}" fill="url(#g)"/><path d="${der}" fill="url(#g)"/>
-  <g clip-path="url(#c)"><g fill="#241d20" opacity=".38">${manchas}</g>
-  <g fill="none" stroke="#fff" stroke-opacity=".34" stroke-width="3" stroke-linecap="round"><path d="M28 172Q84 150 138 170M44 236Q84 196 138 170M182 160Q240 176 296 236"/></g></g>
-  <g fill="none" stroke="#f3ddd3" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="17" d="M160 10V84"/><path stroke-width="11" d="M160 84Q150 108 112 122M160 84Q170 108 208 122"/><path stroke-width="5" d="M112 122Q84 134 72 164M112 122Q104 160 110 200M208 122Q236 134 248 164M208 122Q220 150 232 200"/></g>
-  <g stroke="#cfa79a" stroke-width="2.5"><path d="M152 24h16M152 38h16M152 52h16M152 66h16"/></g></g></svg>`;
+  return `<div class="pulmones" role="img" aria-label="Imagen de unos pulmones, ${o > .6 ? 'muy oscuros' : o > .3 ? 'algo oscuros' : 'casi limpios'}"><div class="respira">${capas(o).map((a, i) => `<img src="${FOTOS[i]}" alt="" width="900" height="873" style="opacity:${a.toFixed(3)}">`).join('')}</div></div>`;
 }
+
+/* ---------- Compartir y copia ---------- */
+const imagen = src => new Promise((si, no) => { const i = new Image(); i.onload = () => si(i); i.onerror = no; i.src = src; });
+// Imagen vertical con la racha y el rango. No lleva ni el dinero ni los datos de salud.
+async function tarjeta() {
+  const r = C.racha(e), i = C.rango(r), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 1080; c.height = 1350;
+  const svg = emblema(Math.max(0, i), 'tarjeta').replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="464"');
+  const [fondo, escudo] = await Promise.all([imagen('fondo.webp'), imagen('data:image/svg+xml,' + encodeURIComponent(svg)), document.fonts.load('800 100px Figtree')]);
+  const k = Math.max(1080 / fondo.width, 1350 / fondo.height);
+  g.drawImage(fondo, (1080 - fondo.width * k) / 2, (1350 - fondo.height * k) / 2, fondo.width * k, fondo.height * k);
+  const caja = g.createLinearGradient(90, 120, 990, 1230); caja.addColorStop(0, '#4a3d36'); caja.addColorStop(.5, '#1d1613'); caja.addColorStop(1, '#8a3a14');
+  g.save(); g.shadowColor = 'rgba(40,20,10,.5)'; g.shadowBlur = 70; g.shadowOffsetY = 30; g.fillStyle = caja;
+  g.beginPath(); g.moveTo(180, 90); g.arcTo(990, 90, 990, 1260, 90); g.arcTo(990, 1260, 90, 1260, 90); g.arcTo(90, 1260, 90, 90, 90); g.arcTo(90, 90, 990, 90, 90); g.closePath(); g.fill(); g.restore();
+  g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 3; g.stroke();
+  g.textAlign = 'center'; g.fillStyle = '#fff';
+  const txt = (t, y, tam, peso = 700) => { do g.font = `${peso} ${tam}px Figtree, system-ui, sans-serif`; while (g.measureText(t).width > 800 && (tam -= 4) > 20); g.fillText(t, 540, y); };
+  let y = 400;
+  if (i >= 0) { g.drawImage(escudo, 390, 150, 300, 348); txt(`Rango ${C.RANGOS[i].nombre}`, 580, 62); y = 590; }
+  txt(n(r), y + 250, 280, 800); txt(r === 1 ? 'día sin fumar' : 'días sin fumar', y + 335, 66);
+  g.fillStyle = '#ffd2ae'; txt(e.nombre, y + 450, 54); txt('Sin Humo', 1205, 40, 600);
+  return new Promise((si, no) => c.toBlob(b => b ? si(b) : no(), 'image/png'));
+}
+// Abre el menú de compartir del móvil o, si no lo hay, descarga el archivo.
+async function enviar(archivo, texto) {
+  const d = { files: [archivo], ...(texto ? { text: texto } : {}) };
+  if (navigator.canShare?.(d)) try { await navigator.share(d); return; } catch (x) { if (x.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(archivo); a.download = archivo.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+let listo = null, copia = null;
 
 /* ---------- Acciones ---------- */
 function abrir(html) { dialogo.innerHTML = html; if (!dialogo.open) dialogo.showModal(); dialogo.scrollTop = 0; }
 const acciones = {
+  async compartir() {
+    try { listo = new File([await tarjeta()], 'sin-humo.png', { type: 'image/png' }); } catch { return abrir('<h1>No se ha podido crear la imagen</h1><p>Inténtalo otra vez en un momento.</p><div class="pila"><button data-cerrar>Entendido</button></div>'); }
+    abrir(`<h1>Que se enteren</h1><img class="tarjeta" alt="Tu racha y tu rango"><div class="pila"><button data-ac="enviarLogro">Enviar por WhatsApp</button><button class="leve" data-cerrar>Cerrar</button></div>`);
+    dialogo.querySelector('img').src = URL.createObjectURL(listo);
+  },
+  enviarLogro() { const r = C.racha(e); enviar(listo, `Llevo ${dias(r)} sin fumar.`); },
+  guardarCopia() { enviar(new File([JSON.stringify({ app: 'sin-humo', datos: e })], `copia-sin-humo-${hoy()}.txt`, { type: 'text/plain' })); },
+  recuperar() {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = '.txt,text/plain';
+    i.onchange = async () => {
+      const d = C.leerCopia(await i.files[0].text(), hoy());
+      if (!d) return abrir('<h1>Ese archivo no sirve</h1><p>Busca el que empieza por «copia-sin-humo».</p><div class="pila"><button data-cerrar>Entendido</button></div>');
+      copia = d;
+      if (!e) return acciones.recuperarSi();
+      abrir(`<h1>¿Poner los datos de la copia?</h1><p>Es la de ${limpio(d.nombre)}, con ${dias(C.racha(d))} marcados. Cambiará lo que hay ahora en este móvil.</p><div class="pila"><button data-ac="recuperarSi">Sí, ponerlos</button><button class="leve" data-cerrar>Cancelar</button></div>`);
+    };
+    i.click();
+  },
+  recuperarSi() { if (dialogo.open) dialogo.close(); pantalla = 'hoy'; scrollTo(0, 0); guardar(copia); copia = null; },
+  meta() {
+    abrir(`<h1>Tu meta</h1><form id="meta" novalidate><label for="que">¿Para qué es?</label><input id="que" type="text" maxlength="40" placeholder="Un viaje" value="${limpio(e.meta?.que ?? '')}">
+    <label for="cuesta">¿Cuántos euros cuesta?</label><input id="cuesta" type="text" inputmode="decimal" autocomplete="off" value="${e.meta ? String(e.meta.cuesta).replace('.', ',') : ''}">
+    <p class="error" role="alert" hidden></p><div class="pila"><button>Guardar</button><button type="button" class="leve" data-cerrar>Cancelar</button></div></form>`);
+  },
   saltar() { saltar = true; pintar(); },
   async instalar() { const i = instalador; instalador = null; await i.prompt(); pintar(); },
   atras() { paso--; pintar(); },
@@ -344,7 +418,7 @@ const acciones = {
   fume() {
     const m = miVida().porCigarro;
     const i = C.rango(C.racha(e));
-    abrir(`<h1>Cada cigarro te cuesta ${m} minutos de vida</h1><p style="margin-top:.5rem">${i >= 0 ? `Pierdes tu racha, el rango ${C.RANGOS[i].nombre} y todos tus logros.` : 'Tu racha vuelve a cero.'} Tus pulmones no empiezan de cero: aún estás a tiempo si no hay otro.</p>
+    abrir(`<h1>Cada cigarro te cuesta ${m} minutos de vida</h1><p style="margin-top:.5rem">${i >= 0 ? `Pierdes tu racha, el rango ${C.RANGOS[i].nombre} y todos tus logros.` : 'Tu racha vuelve a cero.'} Tus pulmones no empiezan de cero: aún estás a tiempo si no hay otro.</p>${motivo('Recuerda por qué lo dejas')}
     <label for="ultimo">¿Qué día fumaste por última vez?</label><input id="ultimo" type="date" value="${C.pendientes(e, hoy()) ? C.suma(hoy(), -1) : hoy()}" min="${e.rachaDesde}" max="${hoy()}">
     <p class="error" role="alert" hidden></p>
     <div class="pila"><button data-ac="desliz">Fue un desliz, sigo sin fumar</button><button class="leve" data-ac="recaida">He vuelto a fumar</button><button class="leve" data-cerrar>Cancelar</button></div>`);
@@ -369,9 +443,14 @@ function error(donde, t) { const p = donde.querySelector('.error'); p.textConten
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.op) responder(b.dataset.op);
+  else if (b.dataset.idea) { const t = $('#motivo'); t.value = t.value.trim() ? `${t.value.trim()}. ${b.dataset.idea}` : b.dataset.idea; app.querySelector('.error').hidden = true; }
   else if ('cerrar' in b.dataset) dialogo.close();
   else if (b.dataset.ir) { pantalla = b.dataset.ir; vista = null; pintar(); scrollTo(0, 0); }
-  else if ('vista' in b.dataset) { vista = Number(b.dataset.vista) || null; pintar(); }
+  else if ('vista' in b.dataset) {
+    const fotos = () => [...app.querySelectorAll('.pulmones img')], antes = fotos().map(i => i.style.opacity);
+    vista = Number(b.dataset.vista) || null; pintar();
+    if (!matchMedia('(prefers-reduced-motion:reduce)').matches) fotos().forEach((i, k) => i.animate([{ opacity: antes[k] }, { opacity: i.style.opacity }], { duration: 1100, easing: 'ease-in-out' }));
+  }
   else if (b.dataset.ac) acciones[b.dataset.ac]();
 });
 document.addEventListener('change', ev => {
@@ -380,10 +459,16 @@ document.addEventListener('change', ev => {
 document.addEventListener('submit', ev => {
   ev.preventDefault();
   const f = ev.target, v = id => f.querySelector('#' + id).value;
-  if (f.id === 'paso') { if (PASOS[paso].id === 'tiempo') { const t = leerTiempo(f, ficha.edad); if (t) terminar(t); return; } const i = f.querySelector('input'); if (i) responder(i.value); return; }
+  if (f.id === 'paso') { if (PASOS[paso].id === 'tiempo') { const t = leerTiempo(f, ficha.edad); if (t) terminar(t); return; } const i = f.querySelector('input,textarea'); if (i) responder(i.value); return; }
   if (f.id === 'llevo') { const t = leerTiempo(f, perfil().edad); if (t) { dialogo.close(); arrancar(llevaDesde(t)); } return; }
-  const d = { nombre: v('nombre').trim(), edad: Number(v('edad')), anios: Number(v('anios')), cigs: Number(v('cigs')), sexo: v('sexo'), deporte: v('deporte') === 'si', fichaEl: hoy() };
-  const mal = ['nombre', 'edad', 'anios', 'cigs'].map(id => revisar(id, v(id), d)).find(Boolean);
+  if (f.id === 'meta') {
+    const que = v('que').trim(), cuesta = euros(v('cuesta'));
+    if (!que) return error(f, 'Escribe para qué quieres el dinero.');
+    if (!(cuesta > 0 && cuesta <= 100000)) return error(f, 'Pon cuánto cuesta, en euros.');
+    dialogo.close(); return guardar({ ...e, meta: { que, cuesta } });
+  }
+  const d = { nombre: v('nombre').trim(), edad: Number(v('edad')), anios: Number(v('anios')), cigs: Number(v('cigs')), sexo: v('sexo'), deporte: v('deporte') === 'si', gasto: euros(v('gasto')), motivo: v('motivo').trim(), fichaEl: hoy() };
+  const mal = ['nombre', 'edad', 'anios', 'cigs', 'gasto', 'motivo'].map(id => revisar(id, v(id), d)).find(Boolean);
   if (mal) return error(f, mal);
   dialogo.close(); guardar({ ...e, ...d });
 });
