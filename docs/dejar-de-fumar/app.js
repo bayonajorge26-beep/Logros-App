@@ -84,7 +84,7 @@ function pBienvenida() {
   ${paso ? '' : '<p class="nota" style="margin-bottom:.5rem">Unas preguntas y te digo la verdad. Tus respuestas no salen de este móvil.</p>'}
   <form id="paso" novalidate><h1>${x.op || x.id === 'tiempo' ? x.q : `<label for="${x.id}" style="margin:0">${x.q}</label>`}</h1>${x.nota ? `<p class="nota" style="margin-top:.5rem">${x.nota}</p>` : ''}
   ${x.op ? '' : x.id === 'tiempo' ? campoTiempo() : `<div class="grande">${entrada(x.id, v)}</div>${x.ideas ? `<div class="ideas">${x.ideas.map(t => `<button type="button" class="leve" data-idea="${t}">${t}</button>`).join('')}</div>` : ''}`}<p class="error" role="alert" hidden></p>
-  <div class="pila">${x.op ? x.op.map(([k, t]) => `<button type="button" data-op="${k}">${t}</button>`).join('') : '<button>Seguir</button>'}${paso ? '<button type="button" class="leve" data-ac="atras">Atrás</button>' : '<button type="button" class="texto" data-ac="recuperar">Ya la usaba: recuperar mi copia</button>'}</div></form>`;
+  <div class="pila">${x.op ? x.op.map(([k, t]) => `<button type="button" data-op="${k}">${t}</button>`).join('') : '<button>Seguir</button>'}${paso ? '<button type="button" class="leve" data-ac="atras">Atrás</button>' : ''}</div></form>`;
 }
 function responder(valor) {
   const x = PASOS[paso], mal = revisar(x.id, valor, ficha);
@@ -276,9 +276,6 @@ function pAjustes() {
     <label for="hora">Hora</label><select id="hora">${Array.from({ length: 16 }, (_, i) => i + 8).map(h => `<option value="${h}"${h === (e.hora || 21) ? ' selected' : ''}>${h}:00</option>`).join('')}</select>
     <div class="pila">${avisos()}</div>
     <p class="nota" style="margin-top:.8rem">${iphone ? 'Se abrirá el calendario: pulsa Añadir.' : 'Se abrirá Google Calendar: elige la notificación a la hora del evento y pulsa Guardar.'} Si cambias la hora, borra antes el aviso anterior.</p></div>
-  <div class="panel"><h2>Copia de seguridad</h2><p>Si borras la app o cambias de móvil, pierdes la racha. Guarda una copia en Archivos o envíatela.</p>
-    <div class="pila"><button data-ac="guardarCopia">Guardar una copia</button><button class="leve" data-ac="recuperar">Recuperar una copia</button></div>
-    <p class="nota" style="margin-top:.8rem">Lleva tus datos dentro: no la compartas.</p></div>
   <div class="pila"><button class="leve" data-ac="editar">Cambiar mis datos</button><button class="leve" data-ac="borrar">Empezar de cero</button></div>
   <details><summary>De dónde salen los datos</summary>
     <p>Los plazos son de la <a href="https://www.who.int/news-room/q-a-detail/health-benefits-of-smoking-cessation" target="_blank" rel="noopener">OMS</a>, los <a href="https://www.cdc.gov/tobacco/about/benefits-of-quitting.html" target="_blank" rel="noopener">CDC</a> y la <a href="https://www.cancer.org/healthy/stay-away-from-tobacco/benefits-of-quitting-smoking-over-time.html" target="_blank" rel="noopener">American Cancer Society</a>. Cada persona lleva su ritmo.</p>
@@ -359,7 +356,7 @@ function dibujo(o) {
   return `<div class="pulmones" role="img" aria-label="Imagen de unos pulmones, ${o > .6 ? 'muy oscuros' : o > .3 ? 'algo oscuros' : 'casi limpios'}"><div class="respira">${capas(o).map((a, i) => `<img src="${FOTOS[i]}" alt="" width="900" height="873" style="opacity:${a.toFixed(3)}">`).join('')}</div></div>`;
 }
 
-/* ---------- Compartir y copia ---------- */
+/* ---------- Compartir ---------- */
 const imagen = src => new Promise((si, no) => { const i = new Image(); i.onload = () => si(i); i.onerror = no; i.src = src; });
 // Imagen vertical con la racha y el rango. No lleva ni el dinero ni los datos de salud.
 async function tarjeta() {
@@ -387,7 +384,7 @@ async function enviar(archivo, texto) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(archivo); a.download = archivo.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
-let listo = null, copia = null;
+let listo = null;
 
 /* ---------- Acciones ---------- */
 function abrir(html) { dialogo.innerHTML = html; if (!dialogo.open) dialogo.showModal(); dialogo.scrollTop = 0; }
@@ -398,19 +395,6 @@ const acciones = {
     dialogo.querySelector('img').src = URL.createObjectURL(listo);
   },
   enviarLogro() { const r = C.racha(e); enviar(listo, `Llevo ${dias(r)} sin fumar.`); },
-  guardarCopia() { enviar(new File([JSON.stringify({ app: 'sin-humo', datos: e })], `copia-sin-humo-${hoy()}.txt`, { type: 'text/plain' })); },
-  recuperar() {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = '.txt,text/plain';
-    i.onchange = async () => {
-      const d = C.leerCopia(await i.files[0].text(), hoy());
-      if (!d) return abrir('<h1>Ese archivo no sirve</h1><p>Busca el que empieza por «copia-sin-humo».</p><div class="pila"><button data-cerrar>Entendido</button></div>');
-      copia = d;
-      if (!e) return acciones.recuperarSi();
-      abrir(`<h1>¿Poner los datos de la copia?</h1><p>Es la de ${limpio(d.nombre)}, con ${dias(C.racha(d))} marcados. Cambiará lo que hay ahora en este móvil.</p><div class="pila"><button data-ac="recuperarSi">Sí, ponerlos</button><button class="leve" data-cerrar>Cancelar</button></div>`);
-    };
-    i.click();
-  },
-  recuperarSi() { if (dialogo.open) dialogo.close(); pantalla = 'hoy'; scrollTo(0, 0); guardar(copia); copia = null; },
   meta() {
     abrir(`<h1>Tu meta</h1><form id="meta" novalidate><label for="que">¿Para qué es?</label><input id="que" type="text" maxlength="40" placeholder="Un viaje" value="${limpio(e.meta?.que ?? '')}">
     <label for="cuesta">¿Cuántos euros cuesta?</label><input id="cuesta" type="text" inputmode="decimal" autocomplete="off" value="${e.meta ? String(e.meta.cuesta).replace('.', ',') : ''}">

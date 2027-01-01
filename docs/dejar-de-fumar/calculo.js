@@ -65,29 +65,6 @@
   const ahorro = e => total(e) * (e.gasto || 0) / 7;
   const gastado = (gasto, anios) => gasto * anios * 365.25 / 7;
 
-  // Lee una copia de seguridad. Solo deja pasar campos conocidos y con valores posibles.
-  function leerCopia(texto, hoy) {
-    let d; try { const c = JSON.parse(texto); if (c.app !== 'sin-humo') return null; d = c.datos; } catch { return null; }
-    if (!d || typeof d !== 'object') return null;
-    const nu = (x, a, b) => typeof x === 'number' && x >= a && x <= b, tx = (x, k) => typeof x === 'string' && x.trim() && x.length <= k;
-    const fe = x => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x) && fecha(aDate(x)) === x;
-    if (!tx(d.nombre, 30) || !['h', 'm'].includes(d.sexo) || !nu(d.edad, 16, 110) || !nu(d.anios, 0, 110) || !nu(d.cigs, 1, 100) || !fe(d.fichaEl) || entre(d.fichaEl, hoy) < 0) return null;
-    const s = { nombre: d.nombre, sexo: d.sexo, edad: d.edad, deporte: d.deporte === true, anios: d.anios, cigs: d.cigs, fichaEl: d.fichaEl, rachaDesde: null, marcadoHasta: null, pulmonTs: null };
-    if (d.rachaDesde) {
-      // Tras un desliz hoy, la racha empieza mañana.
-      if (!fe(d.rachaDesde) || entre(d.rachaDesde, hoy) < -1 || !nu(d.pulmonTs, 0, aDate(suma(hoy, 1)).getTime())) return null;
-      s.rachaDesde = d.rachaDesde; s.pulmonTs = d.pulmonTs;
-      if (d.marcadoHasta) { if (!fe(d.marcadoHasta) || entre(d.marcadoHasta, hoy) < 0) return null; s.marcadoHasta = d.marcadoHasta; }
-    }
-    s.hora = nu(d.hora, 8, 23) ? Math.round(d.hora) : 21;
-    for (const k of ['mejor', 'totalPrevio', 'vencidas']) s[k] = nu(d[k], 0, 1e6) ? Math.round(d[k]) : 0;
-    s.rangoVisto = nu(d.rangoVisto, -1, RANGOS.length - 1) ? Math.round(d.rangoVisto) : -1;
-    if (tx(d.motivo, 200)) s.motivo = d.motivo;
-    if (nu(d.gasto, 0, 1000)) s.gasto = d.gasto;
-    if (d.meta && tx(d.meta.que, 40) && nu(d.meta.cuesta, 0.01, 100000)) s.meta = { que: d.meta.que, cuesta: d.meta.cuesta };
-    return s;
-  }
-
   const diasPulmon = (e, ahora) => e.pulmonTs ? Math.max(0, (ahora - e.pulmonTs) / DIA) : 0;
 
   function pulmon(p, dias) { // p: {edad, anios, cigs}
@@ -168,6 +145,6 @@
   const rango = dias => RANGOS.filter(x => dias >= x.dias).length - 1;
   const siguiente = dias => ETAPAS.find(x => dias < x.dias) || null;
 
-  const api = { DIA, ETAPAS, fecha, aDate, entre, suma, resta, racha, total, mejor, pendientes, marcado, fumar, ahorro, gastado, leerCopia, diasPulmon, pulmon, vida, riesgos, RANGOS, rango, siguiente };
+  const api = { DIA, ETAPAS, fecha, aDate, entre, suma, resta, racha, total, mejor, pendientes, marcado, fumar, ahorro, gastado, diasPulmon, pulmon, vida, riesgos, RANGOS, rango, siguiente };
   if (typeof module !== 'undefined') module.exports = api; else raiz.Calculo = api;
 })(this);
