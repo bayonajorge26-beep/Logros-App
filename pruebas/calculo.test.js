@@ -37,11 +37,18 @@ t('riesgos: dejarlo y hacer deporte bajan, fumar más sube', () => {
   a.ok(C.riesgos({ ...p, cigs: 5 }).cancer.sigue < x.cancer.sigue);
   for (const sexo of ['h', 'm']) for (const edad of [18, 40, 75, 95]) for (const cigs of [1, 20, 100]) {
     const y = C.riesgos({ ...p, sexo, edad, cigs, anios: edad - 15 }), z = C.riesgos({ ...p, sexo, edad, cigs, anios: edad - 15, deporte: true });
-    for (const k in y) { a.ok(y[k].deja <= y[k].sigue && y[k].sigue < 60); a.ok(z[k].sigue < y[k].sigue); }
+    for (const k in y) { a.ok((y[k].deja ?? 0) <= y[k].sigue && y[k].sigue < 60); a.ok(z[k].sigue < y[k].sigue); }
   }
 });
 t('rangos: suben con la racha y fumar un día los borra', () => {
-  a.equal(C.rango(0), -1); a.equal(C.rango(1), 0); a.equal(C.rango(13), 2); a.equal(C.rango(14), 3); a.equal(C.rango(9999), C.RANGOS.length - 1);
+  a.equal(C.rango(0), -1); a.equal(C.rango(2), -1); a.equal(C.rango(3), 0); a.equal(C.rango(29), 1); a.equal(C.rango(30), 2); a.equal(C.rango(9999), C.RANGOS.length - 1);
   const s = C.fumar({ ...b, rangoVisto: 2 }, '2026-12-29', '2026-12-29', false);
   a.equal(C.rango(C.racha(s)), -1); a.equal(s.rangoVisto, -1);
+});
+t('restar tiempo sin fumar', () => {
+  a.equal(C.resta('2027-03-31', 1, 'm'), '2027-02-28'); a.equal(C.resta('2027-01-15', 2, 's'), '2027-01-01');
+  a.equal(C.resta('2028-02-29', 1, 'a'), '2027-02-28'); a.equal(C.resta('2027-01-01', 3, 'd'), '2026-12-29');
+});
+t('riesgos: quien no ha fumado siempre es el más bajo', () => {
+  for (const sexo of ['h', 'm']) for (const cigs of [1, 20]) for (const anios of [1, 30]) { const y = C.riesgos({ edad: 60, anios, cigs, sexo, deporte: true }); a.ok(y.cancer.nunca <= y.cancer.deja && y.epoc.nunca < y.epoc.deja && y.corazon.nunca < y.corazon.sigue); }
 });
